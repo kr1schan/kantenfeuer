@@ -89,6 +89,9 @@
   #chat input { pointer-events: auto; width: 100%; margin-top: 6px; font-size: 17px; }
   #teambtn { font-size: 15px; font-weight: 700; text-transform: uppercase; letter-spacing: .12em; padding: 6px 14px 7px; border: 0; background: rgba(255, 255, 255, .12); color: var(--ink); margin-top: 12px; }
   #teambtn:hover { background: rgba(255, 255, 255, .2); }
+  #spec { position: absolute; left: 50%; bottom: 120px; transform: translateX(-50%); font-size: 20px; font-weight: 700; letter-spacing: .16em; white-space: nowrap; }
+  #loadout .seg { margin: 4px 0 8px; }
+  #loadout .seg button { font-size: 14px; padding: 5px 2px 6px; }
   #radarwrap { position: absolute; left: 20px; top: 18px; width: 176px; }
   #radar { width: 176px; height: 176px; border-radius: 50%; display: block; box-shadow: 0 0 0 2px rgba(255, 255, 255, .22), 0 6px 22px rgba(0, 0, 0, .4); }
   #roomtag { margin-top: 8px; text-align: center; font-size: 14px; font-weight: 700; letter-spacing: .2em; color: var(--mint); }
@@ -285,6 +288,7 @@
   </div>
   <div id="announce"></div>
   <div id="conq" class="hidden"></div>
+  <div id="spec"></div>
   <div id="feed"></div>
 
   <div id="buffs"></div>
@@ -320,7 +324,8 @@
       <div class="card namerow"><span class="lbl">Spielername</span><input id="name" type="text" maxlength="14" placeholder="Spieler" autocomplete="off" spellcheck="false">
         <span class="lbl">Bots</span>
         <div class="seg" id="diff"><button data-d="0">Aus</button><button data-d="0.6">Leicht</button><button data-d="1">Normal</button><button data-d="1.45">Schwer</button></div></div>
-      <div class="card namerow"><span class="lbl">Spielmodus</span><div class="seg" id="mode"><button data-m="ffa">Jeder gegen jeden</button><button data-m="tdm">Team-Deathmatch</button><button data-m="conq">Eroberung</button></div></div>
+      <div class="card namerow"><span class="lbl">Spielmodus</span><div class="seg" id="mode"><button data-m="ffa">Jeder gegen jeden</button><button data-m="tdm">Team-Deathmatch</button><button data-m="conq">Eroberung</button><button data-m="ops">Einsatz</button></div></div>
+      <div class="card namerow"><span class="lbl">Regeln</span><div class="seg" id="rules"><button data-v="0">Arcade – alle Waffen, Heilung, Loot</button><button data-v="1">Taktik – Ausrüstung wählen, Wunden verbinden</button></div></div>
       <div class="card namerow"><span class="lbl">Karte</span><div class="seg" id="kind"><button data-k="city">Stadt – Gassen und Häuser</button><button data-k="land">Gelände – Hügel, Panzer, Flugzeuge</button></div></div>
       <div class="modes">
         <section class="card mode solo">
@@ -342,7 +347,10 @@
       <div id="roominfo" class="hidden"><span class="lbl">Raumcode – an Freunde weitergeben</span><b id="roomcode"></b><button id="copy">Einladungslink kopieren</button></div>
       <button id="play" class="big">Weiter</button>
       <button id="teambtn" class="hidden">Team wechseln</button>
-      <div class="sbots"><span class="lbl">Modus – im laufenden Spiel startet ein Wechsel neu</span><div class="seg" id="smode"><button data-m="ffa">Jeder gegen jeden</button><button data-m="tdm">Team-Deathmatch</button><button data-m="conq">Eroberung</button></div></div>
+      <div class="sbots"><span class="lbl">Modus – im laufenden Spiel startet ein Wechsel neu</span><div class="seg" id="smode"><button data-m="ffa">Jeder gegen jeden</button><button data-m="tdm">Team-Deathmatch</button><button data-m="conq">Eroberung</button><button data-m="ops">Einsatz</button></div></div>
+      <div class="sbots"><span class="lbl">Regeln – „Einsatz" spielt immer taktisch</span><div class="seg" id="srules"><button data-v="0">Arcade</button><button data-v="1">Taktik</button></div></div>
+      <div class="sbots hidden" id="loadout"><span class="lbl">Hauptwaffe</span><div class="seg" id="lprim"><button data-w="0">VK-7</button><button data-w="6">Wespe</button><button data-w="1">Longbow</button><button data-w="2">Brecher</button><button data-w="4">Rakete</button></div>
+        <span class="lbl">Gegenstand</span><div class="seg" id="litem"><button data-i="0">Weste</button><button data-i="1">Laser</button><button data-i="2">Dämpfer</button><button data-i="3">Sohlen</button><button data-i="4">Gurt</button></div><span class="lbl" id="itemhelp"></span></div>
       <div class="sbots"><span class="lbl">Abstimmung – Karte der nächsten Runde</span><div class="seg" id="skind"><button data-k="city">Stadt</button><button data-k="land">Gelände</button></div></div>
       <div class="sbots"><span class="lbl">Bots – für alle im Raum</span><div class="seg" id="sdiff"><button data-d="0">Aus</button><button data-d="0.6">Leicht</button><button data-d="1">Normal</button><button data-d="1.45">Schwer</button></div></div>
       <button id="leave">Runde verlassen</button>
@@ -361,7 +369,7 @@
       </div>
       <div class="keys">
         <span><kbd>WASD</kbd>Laufen</span><span><kbd>Leertaste</kbd>Springen</span><span><kbd>C</kbd>Ducken</span><span><kbd>E</kbd>Ein-/Aussteigen</span><span><kbd>Maus</kbd>Zielen &amp; Feuern</span><span><kbd>Rechtsklick</kbd>Visier</span>
-        <span><kbd>R</kbd>Nachladen</span><span><kbd>1–5</kbd>Waffe</span><span><kbd>G</kbd>Granate</span><span><kbd>Q</kbd>Rauch</span><span><kbd>F</kbd>Blendgranate</span><span><kbd>Tab</kbd>Punkte</span><span><kbd>Enter</kbd>Chat</span><span><kbd>Esc</kbd>Menü</span>
+        <span><kbd>R</kbd>Nachladen</span><span><kbd>B</kbd>Verbinden</span><span><kbd>1–5</kbd>Waffe</span><span><kbd>G</kbd>Granate</span><span><kbd>Q</kbd>Rauch</span><span><kbd>F</kbd>Blendgranate</span><span><kbd>Tab</kbd>Punkte</span><span><kbd>Enter</kbd>Chat</span><span><kbd>Esc</kbd>Menü</span>
       </div>
     </div>
   </div>
