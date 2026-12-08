@@ -24,13 +24,21 @@ Baue mir in diesem leeren Ordner einen eigenständigen, schnellen Arena-Shooter 
 - Trefferzonen Kopf, Rumpf, Beine (Beine gut halber Schaden).
 - Runde: fünf Minuten, Punkte pro Kill (Kopftreffer mehr), Endbildschirm mit Rangliste und persönlicher Statistik (K/D, Trefferquote, beste Serie).
 
-## Waffen (Tasten 1–5, Mausrad; Gewicht bremst das Lauftempo)
+## Regeln: Arcade und Taktik (umschaltbar im Menü und im Raum)
+
+- **Arcade:** alle Waffen dabei, Lebenspunkte heilen von selbst, Lootboxen, Sprungfelder, Granaten laden sich nach.
+- **Taktik:** Vor dem Einstieg wählt man eine Hauptwaffe (VK-7, Wespe, Longbow, Brecher oder Raketenwerfer); Pistole und Messer hat jeder. Dazu genau ein Gegenstand: Schutzweste (Rumpftreffer ein Drittel weniger), Laservisier (halbe Streuung, sichtbarer Punkt), Schalldämpfer (kein Radar-Signal, leiser), leise Sohlen (keine Schrittgeräusche) oder Munitionsgurt (mehr Magazine, eine Granate mehr).
+- Taktik weiter: keine Heilung von selbst; Treffer bluten, bis man mit B 2,4 s lang verbindet (dabei wehrlos und langsam); Beintreffer machen langsam; begrenzte Magazine, Nachladen wirft den Rest weg; Fallschaden; rund 35 % mehr Schaden; Gegner erscheinen nur beim Schießen auf dem Radar; keine Lootboxen und Sprungfelder. Bots verbinden sich nach einigen Sekunden selbst.
+
+## Waffen (Arcade: Tasten 1–5; Taktik: Hauptwaffe, Pistole, Messer; Gewicht bremst das Lauftempo)
 
 1. **VK-7** (Automatik): 30 Schuss, 19 Schaden, Nachladen 1,5 s, Tempo 7,2 m/s.
 2. **Longbow** (Präzisionsgewehr mit Zielfernrohr): 5 Schuss, 85 Schaden, Kopftreffer tödlich, stehende Leuchtspur, etwas langsamer.
 3. **Brecher** (Schrotflinte): 9 Schrote, Schadensabfall über Distanz.
 4. **Wurfmesser**: Linksklick sticht, Rechtsklick wirft (Volltreffer tödlich, bleibt stecken, kehrt nach gut 3 s zurück), schnellstes Lauftempo.
 5. **Raketenwerfer**: ein Schuss, 3,4 s Nachladen, Rauchspur, Explosion, langsamstes Lauftempo (ca. 5,5 m/s).
+
+Nur unter Taktik-Regeln: **P9** (Pistole, 12 Schuss, 28 Schaden, halbautomatisch) und **Wespe** (Maschinenpistole, 32 Schuss, 15 Schaden, sehr hohe Feuerrate).
 
 Dazu: **Granate (G)**, zwei Stück, prallen ab, 2,3 s Zünder, Wände geben Deckung, Selbstschaden möglich. **Rauchgranate (Q)**: Wolke für rund 13 s, Bots sehen nicht hindurch. **Blendgranate (F)**: weißer Bildschirm und Pfeifton je nach Blickrichtung, Entfernung und Sichtlinie; blendet auch Bots.
 
@@ -46,11 +54,12 @@ Dazu: **Granate (G)**, zwei Stück, prallen ab, 2,3 s Zünder, Wände geben Deck
 
 - **Panzer:** W/S fahren, A/D lenken, Maus dreht den Turm, Kanone mit 2,8 s Nachladezeit, fährt durch zerstörbare Wände, überrollt Gegner. Immun gegen Kugeln; nur Sprengwirkung (Granaten, Raketen, Panzergranaten, Bomben) schadet.
 - **Flugzeug:** W zum Starten, danach folgt es der Blickrichtung, W/S regeln das Tempo, Maschinengewehr und Bomben, Bodenwarnung, flache langsame Landung möglich.
+- Fahrzeuge sind feste Hindernisse; man kann darauf stehen, und sie blockieren sich gegenseitig.
 - Wer im Fahrzeug sitzt, wird nicht direkt getroffen und stirbt mit, wenn es zerstört wird. Zerstörte Fahrzeuge kehren nach 22 s zur Basis zurück, verlassene nach 40 s.
 
 ## Spielmodi
 
-- **Jeder gegen jeden**, **Team-Deathmatch** (Koralle gegen Mint, kein Eigenbeschuss, Teamfarben, Mitspieler durch Wände sichtbar und immer auf dem Radar) und **Eroberung** (drei Punkte A/B/C halten, ein Zähler pro Sekunde und Punkt, Ziel 400).
+- **Jeder gegen jeden**, **Team-Deathmatch** (Koralle gegen Mint, kein Eigenbeschuss, Teamfarben, Mitspieler durch Wände sichtbar und immer auf dem Radar) **Eroberung** (drei Punkte A/B/C halten, ein Zähler pro Sekunde und Punkt, Ziel 400) und **Einsatz** (zwei Teams, Runden von 2:30 ohne Wiedereinstieg, immer Taktik-Regeln, wer zuerst fünf Runden gewinnt; Gefallene schauen einem Mitspieler zu, die Karte wird zwischen den Runden repariert).
 - **Bots** (bis zu sieben, Stufen Aus/Leicht/Normal/Schwer): Wegfindung auf einem Raster, Sichtkegel, Feuerstöße mit Zielfehler, sammeln Loot, laufen in Eroberung die Punkte an, schießen Raketen auf Panzer.
 
 ## Multiplayer
@@ -62,13 +71,16 @@ Dazu: **Granate (G)**, zwei Stück, prallen ab, 2,3 s Zünder, Wände geben Deck
 
 ## Oberfläche
 
-- Hauptmenü: Spielername (wird gemerkt), Bots, Spielmodus, Karte (die Karte im Hintergrund wechselt mit), Solo spielen, Raum erstellen, Raum beitreten. Regler für Mausempfindlichkeit, Sichtfeld, Lautstärke; Auflösung 100/75/50 %, Schatten an/aus, Grafik-Effekte Aus/Standard/Mit Ambient Occlusion.
+- Hauptmenü: Spielername (wird gemerkt), Bots, Spielmodus, Regeln, Karte (die Karte im Hintergrund wechselt mit), Solo spielen, Raum erstellen, Raum beitreten. Regler für Mausempfindlichkeit, Sichtfeld, Lautstärke; Auflösung 100/75/50 %, Schatten an/aus, Grafik-Effekte Aus/Standard/Mit Ambient Occlusion.
+- Menü im Spiel (Esc): Weiter, Team wechseln, Modus, Regeln, Ausrüstung (Hauptwaffe und Gegenstand, gilt ab dem nächsten Einstieg), Kartenabstimmung, Bots, Runde verlassen.
 - HUD: Radar (Gegner erscheinen, wenn sie nah sind oder schießen), Uhr mit Punktevergleich, Killfeed, Lebens- und Munitionsanzeige, Nachlade-Ring, Schadenszahlen, mitdrehende Trefferrichtungs-Pfeile, Kill-Banner mit Serien, Ansagen, Fahrzeuganzeige, Todesbildschirm mit Wiedereinstiegs-Balken.
 - Klang: räumlich (HRTF) für Schritte, Schüsse und Explosionen anderer, Begrenzer auf dem Ausgang.
 
-## Grafik-Effekte
+## Grafik
 
-Bloom, Farbsäume und Rotstich bei Treffern, Entsättigung im Tod, Druckwelle bei Explosionen, Lichtstrahlen von der Sonne, Sternenhimmel, Kantenlicht auf Figuren, Einschusslöcher und Brandflecken, Patronenhülsen, Mündungsfeuer mit Lichtschein, Trümmer und Staub bei Zerstörung, Wetter (nicht unter Dächern), Bodennebel, Laternen und beleuchtete Fenster, Auflösen der Figuren in Würfel beim Tod, Treffer-Aufblitzen, Pfützen auf Regenkarten. Keine Bewegungs- und keine Tiefenunschärfe.
+Stil: bewusst kantig, alles aus Quadern, aber mit ordentlichem Licht. Filmische Tonwertkurve; der Himmel wird als Umgebungslicht und Spiegelung für alle Oberflächen verwendet. Oberflächen bekommen ein Relief direkt aus ihrer Textur und einen Schatten am Fuß jeder Wand; bei Regen ist der Boden nass und glänzt. Himmel mit ziehenden Wolken, Sonne und Sternen. Figuren als kleine Soldaten mit Helm, Weste, Rucksack, Stiefeln und beidhändig gehaltener Waffe, je Figur zu drei Netzen verschmolzen. Die eigene Waffe mit Händen und Ärmeln, Metall reflektiert den Himmel.
+
+Effekte: Bloom, Farbsäume und Rotstich bei Treffern, Entsättigung im Tod, Druckwelle bei Explosionen, Lichtstrahlen von der Sonne, Sternenhimmel, Kantenlicht auf Figuren, Einschusslöcher und Brandflecken, Patronenhülsen, Mündungsfeuer mit Lichtschein, Trümmer und Staub bei Zerstörung, Wetter (nicht unter Dächern), Bodennebel, Laternen und beleuchtete Fenster, Auflösen der Figuren in Würfel beim Tod, Treffer-Aufblitzen, Pfützen auf Regenkarten. Keine Bewegungs- und keine Tiefenunschärfe.
 
 Gleichartige Blöcke als Instanzen zeichnen, damit die Zahl der Zeichenaufrufe trotz mehrerer hundert Bauteile niedrig bleibt.
 
