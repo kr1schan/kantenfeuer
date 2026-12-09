@@ -232,6 +232,19 @@
   .seg button:hover { color: #fff; }
   .seg button.on { background: #fff; color: #14112b; }
 
+  #profile summary { cursor: pointer; display: flex; align-items: center; gap: 12px; list-style: none; }
+  #profile summary::-webkit-details-marker { display: none; }
+  #pbarw { flex: 1; height: 6px; background: rgba(255, 255, 255, .12); } #pbar { display: block; height: 100%; width: 0; background: var(--mint); }
+  .phelp { display: block; margin: 10px 0; text-transform: none; letter-spacing: 0; }
+  #ptree { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+  #pitems { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 4px; }
+  #ptree button, #pitems button { display: block; width: 100%; margin-top: 4px; padding: 6px 8px 7px; border: 0; text-align: left; background: rgba(255, 255, 255, .1); color: var(--ink); }
+  #ptree button b, #pitems button b { display: block; font-size: 15px; text-transform: uppercase; letter-spacing: .06em; pointer-events: none; }
+  #ptree button i, #pitems button i { display: block; font-style: normal; font-size: 13px; color: var(--dim); pointer-events: none; }
+  #ptree button.on, #pitems button.on { background: #fff; color: #14112b; } #ptree button.on i, #pitems button.on i { color: #4a4766; }
+  #ptree button:disabled, #pitems button:disabled { opacity: .4; }
+  #pitems button.on { background: var(--gold, #ffd84a); }
+
   #session { text-align: center; }
   #roominfo { margin-bottom: 16px; }
   #roomcode { display: block; font-family: var(--disp); font-size: 64px; font-weight: 800; font-style: italic; line-height: 1; letter-spacing: .14em; color: var(--mint); margin: 2px 0 8px; user-select: text; }
@@ -327,6 +340,11 @@
       <div class="card namerow"><span class="lbl">Spielmodus</span><div class="seg" id="mode"><button data-m="ffa">Jeder gegen jeden</button><button data-m="tdm">Team-Deathmatch</button><button data-m="conq">Eroberung</button><button data-m="ops">Einsatz</button></div></div>
       <div class="card namerow"><span class="lbl">Regeln</span><div class="seg" id="rules"><button data-v="0">Arcade – alle Waffen, Heilung, Loot</button><button data-v="1">Taktik – Ausrüstung wählen, Wunden verbinden</button></div></div>
       <div class="card namerow"><span class="lbl">Karte</span><div class="seg" id="kind"><button data-k="city">Stadt – Gassen und Häuser</button><button data-k="land">Gelände – Hügel, Panzer, Flugzeuge</button></div></div>
+      <details class="card" id="profile"><summary><span class="lbl" id="psum">Profil</span><span id="pbarw"><span id="pbar"></span></span></summary>
+        <p class="lbl phelp">Punkte gibt es nur für Kills an echten Mitspielern – Bots zählen nicht. Jede Stufe bringt einen Talentpunkt.</p>
+        <div id="ptree"></div>
+        <span class="lbl">Legendäre Gegenstände – einer ist aktiv</span><div id="pitems"></div>
+      </details>
       <div class="modes">
         <section class="card mode solo">
           <h3>Solo</h3>
@@ -350,6 +368,7 @@
       <div class="sbots"><span class="lbl">Modus – im laufenden Spiel startet ein Wechsel neu</span><div class="seg" id="smode"><button data-m="ffa">Jeder gegen jeden</button><button data-m="tdm">Team-Deathmatch</button><button data-m="conq">Eroberung</button><button data-m="ops">Einsatz</button></div></div>
       <div class="sbots"><span class="lbl">Regeln – „Einsatz" spielt immer taktisch</span><div class="seg" id="srules"><button data-v="0">Arcade</button><button data-v="1">Taktik</button></div></div>
       <div class="sbots hidden" id="loadout"><span class="lbl">Hauptwaffe</span><div class="seg" id="lprim"><button data-w="0">VK-7</button><button data-w="6">Wespe</button><button data-w="1">Longbow</button><button data-w="2">Brecher</button><button data-w="4">Rakete</button></div>
+        <span class="lbl">Zweitwaffe</span><div class="seg" id="lside"><button data-w="5">P9 Pistole</button><button data-w="7">Donner Revolver</button></div>
         <span class="lbl">Gegenstand</span><div class="seg" id="litem"><button data-i="0">Weste</button><button data-i="1">Laser</button><button data-i="2">Dämpfer</button><button data-i="3">Sohlen</button><button data-i="4">Gurt</button></div><span class="lbl" id="itemhelp"></span></div>
       <div class="sbots"><span class="lbl">Abstimmung – Karte der nächsten Runde</span><div class="seg" id="skind"><button data-k="city">Stadt</button><button data-k="land">Gelände</button></div></div>
       <div class="sbots"><span class="lbl">Bots – für alle im Raum</span><div class="seg" id="sdiff"><button data-d="0">Aus</button><button data-d="0.6">Leicht</button><button data-d="1">Normal</button><button data-d="1.45">Schwer</button></div></div>

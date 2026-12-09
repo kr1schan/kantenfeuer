@@ -18,6 +18,9 @@ Das Spiel ist ein Originalprojekt: Karten, Texturen und Geräusche werden zur La
 - **Bots** in drei Stärken, die Loot sammeln, Punkte erobern und Panzer mit Raketen bekämpfen.
 - **Mehrspieler:** Raumcode oder Einladungslink, Lobby, Teamwahl, Kartenabstimmung, Textchat. Verlässt der Host den Raum, übernimmt automatisch ein anderer Spieler.
 
+- **Revolver „Donner“:** Feuertaste halten lädt auf, loslassen schießt – voll aufgeladen mit 2,4-fachem Schaden.
+- **Profil:** Stufen, ein Talentbaum mit drei Zweigen (Präzision, Tempo, Zähigkeit) und sieben legendäre Gegenstände, die bei Kills an Mitspielern fallen.
+
 ## Lokal starten
 
 Voraussetzung ist Node.js (getestet mit Version 26).
@@ -87,7 +90,8 @@ Mit `?debug` in der Adresse startet das Spiel ohne Mausfang, überspringt die Lo
 
 ## Gut zu wissen
 
-- **Nicht schummelsicher.** Jeder Browser simuliert seine eigene Figur und meldet seine Treffer selbst. Für Runden unter Freunden ist das in Ordnung, für öffentliche Server nicht.
+- **Schummeln wird erschwert, nicht verhindert.** Der Server liest mit und prüft, was ohne Kartenkenntnis prüfbar ist: Lauftempo, Feuerrate, Schaden pro Sekunde und ob zu jedem Treffer ein Schuss gehört, der beim Schützen beginnt und beim Opfer endet. Wer auffällt, wird nicht hinausgeworfen, sondern für alle sichtbar markiert (🤡) und verschießt nur noch Konfetti mit Hupgeräusch. Zusätzlich verwirft der Raumleiter Treffer durch Wände. Grenzen: Ein Zielhilfe-Programm, das plausible Schüsse abgibt, fällt nicht auf, und der Raumleiter selbst lässt sich nur eingeschränkt prüfen – dafür müsste der Server die ganze Runde selbst simulieren.
+- **Fortschritt liegt auf dem Server.** Punkte gibt es nur für Kills an echten Mitspielern im selben Raum, nie für Bots und nie im Solo-Spiel. Das Profil hängt an einer zufälligen Kennung im Browser-Speicher; wer ihn löscht, fängt neu an.
 - **Kostenloses Kontingent.** Der Vermittlungsserver ist für eine Handvoll Spieler ausgelegt. Vor größeren Runden die aktuellen Limits für Workers und Durable Objects im Cloudflare-Dashboard prüfen.
 - **Noch keine Lizenz.** Der Code ist einsehbar, eine Lizenz für die Weiterverwendung ist bisher nicht festgelegt.
 

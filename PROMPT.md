@@ -42,6 +42,20 @@ Nur unter Taktik-Regeln: **P9** (Pistole, 12 Schuss, 28 Schaden, halbautomatisch
 
 Dazu: **Granate (G)**, zwei Stück, prallen ab, 2,3 s Zünder, Wände geben Deckung, Selbstschaden möglich. **Rauchgranate (Q)**: Wolke für rund 13 s, Bots sehen nicht hindurch. **Blendgranate (F)**: weißer Bildschirm und Pfeifton je nach Blickrichtung, Entfernung und Sichtlinie; blendet auch Bots.
 
+**Donner** (Revolver, 6 Schuss, 40 Schaden, Kopf ×2): Feuertaste halten lädt in 1,1 s auf, loslassen schießt; voll aufgeladen 2,4-facher Schaden, weniger Streuung, mehr Rückstoß. Trommel dreht sich, Hahn spannt, ein Ring am Fadenkreuz zeigt die Ladung. Arcade: Taste 6; Taktik: wählbar als Zweitwaffe statt der P9.
+
+Die Waffen in der Hand sind aus vielen Quadern und Zylindern gebaut (Lauf, Schiene, Visier, Schaft, Griff, Handschuhe), je Material zu einem Mesh verschmolzen; Magazin und Verschluss/Pumpe bewegen sich, das Mündungsfeuer besteht aus gekreuzten leuchtenden Flächen.
+
+## Fortschritt (auf dem Server gespeichert)
+- Jeder Browser hat eine zufällige Profil-Kennung. Der Server zahlt Punkte aus: 100 pro Kill, 150 pro Kopftreffer – nur wenn Schütze und Opfer verbundene Menschen im Raum sind. Bots und Solo-Spiel bringen nichts. Stufe L braucht 100·L·(L−1) Punkte.
+- Jede Stufe gibt einen Talentpunkt. Talentbaum mit drei Zweigen zu je drei aufeinander aufbauenden Stufen: Präzision (Streuung −15 %, Rückstoß −25 %, schneller im Anschlag), Tempo (Nachladen −12 %, schneller Waffenwechsel, 5 % schneller), Zähigkeit (Granaten schneller zurück, schneller verbinden, 8 % weniger Schaden).
+- Sieben legendäre Gegenstände, einer aktiv: fallen mit 4 % Chance pro Kill und sicher bei jeder dritten Stufe.
+
+## Schummelschutz (im Server)
+- Der Server prüft beim Weiterleiten: Lauftempo über 24 m/s, Sprünge, Feuerrate, Schaden pro Sekunde, Einzelschaden, und dass zu jedem Treffer ein Schuss gehört, der beim Schützen beginnt und beim Opfer endet. Unplausible Treffer werden verworfen und geben Strafpunkte, die langsam verfallen.
+- Ab drei Strafpunkten wird der Spieler zum Clown: alle seine Treffer verfallen, bei allen erscheint 🤡 vor dem Namen, jeder seiner Schüsse hupt und verstreut Konfetti. Das bleibt auch nach erneutem Beitreten. Ist es der Raumleiter, wird er getrennt und ein anderer übernimmt.
+- Der Raumleiter verwirft zusätzlich Treffer ohne Sichtlinie (großzügig geprüft, damit Verzögerung niemanden bestraft).
+
 ## Karten (aus einem Startwert erzeugt, punktsymmetrisch, bei allen Spielern identisch)
 
 - **Stadt:** Raster aus 6,5 m großen Blöcken mit 3,5 m breiten Gassen: Durchgangshäuser mit mindestens zwei Türen und Fenstern, lange Hallen über zwei Blöcke, Höfe mit Deckung, Hochstände mit Treppe, Containerhöfe, hohe Türme als Landmarken, Torbögen und Hindernisse in den Gassen, Kriechlöcher und Kriechmauern. Drei Größen (30, 50, 70 m Kantenlänge) für bis zu 2, bis zu 5 oder mehr Kämpfer; die Arena wächst und schrumpft im laufenden Spiel ringweise, ohne dass sich der innere Teil ändert.
