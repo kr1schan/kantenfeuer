@@ -1604,7 +1604,7 @@ function playerShoot(w) {
       let dmg = w.dmg * (zone === 0 ? w.headMult : zone === 2 ? 0.55 : 1) * (w.charge ? lerp(1, w.chargeMult, ck) : 1); // head hurts most, legs least
       if (w.falloff) dmg *= clamp(1 - (best - 8) / 26, 0.25, 1);
       addSparks(end, victim.color, 4);
-      if (mode === 'client') sendHost({ t: 'hit', v: victim.id, dmg: r2(dmg), head, z: zone });
+      if (mode === 'client') { sendHost({ t: 'hit', v: victim.id, dmg: r2(dmg), head, z: zone }); noteHit(victim, dmg); }
       else damage(victim, player, dmg, head, zone);
       hitAny = true; headAny = headAny || head; totalDmg += dmg;
     } else if (best < 220) { addSparks(end, 0xffd9a0, 3); addDecal(end, wallBox, rand(0.12, 0.2)); hitBox(wallBox, w.falloff ? w.dmg * 0.7 : w.dmg); }
@@ -1638,7 +1638,7 @@ function dealDamage(victim, dmg, head, kind) { // the local player hurt somebody
   if (net.clown && victim !== player) return;
   victim.flashT = 0.09;
   killKind.v = victim.id; killKind.kind = kind; killKind.t = performance.now();
-  if (mode === 'client') sendHost({ t: 'hit', v: victim.id, dmg: r2(dmg), head });
+  if (mode === 'client') { sendHost({ t: 'hit', v: victim.id, dmg: r2(dmg), head }); noteHit(victim, dmg); }
   else damage(victim, player, dmg, head);
 }
 function slash() {
@@ -3489,6 +3489,40 @@ function sees(f, v) { // lenient line of sight: allows for lag and for leaning a
   }
   return false;
 }
+// ---- witnesses: every browser knows the map and watches the others; the server acts when enough of them agree
+const watch = new Map();
+let watchT = 0;
+const watched = (id) => { let w = watch.get(id); if (!w) watch.set(id, (w = { bad: 0, air: 0, y: 0, miss: 0, pend: [], told: 0 })); return w; };
+function report(w, id, why) { const t = performance.now(); if (t - w.told < 5000) return; w.told = t; sendTo('!', { t: 'sus', id, why }); }
+function noteHit(victim, dmg) { // remember what a hit should have done
+  if (victim === player || victim.inVeh || !/^p\d+$/.test(victim.id)) return;
+  const w = watched(victim.id), t = performance.now(), last = w.pend[w.pend.length - 1];
+  if (last && t - last.t < 120) last.dmg += dmg; else w.pend.push({ t, dmg, hp: victim.hp, deaths: victim.deaths });
+}
+function witness(dt) {
+  if (mode === 'solo' || (watchT += dt) < 0.25) return;
+  const step = watchT, lim = mapKind === 'land' ? TS : S + 3, t = performance.now();
+  watchT = 0;
+  for (const f of fighters) {
+    if (f === player || !f.active || !/^p\d+$/.test(f.id)) continue;
+    const w = watched(f.id), x = f.pos.x, y = f.pos.y, z = f.pos.z;
+    if (!f.alive || f.inVeh || state !== 'playing') { w.bad = w.air = 0; w.pend.length = 0; w.y = y; continue; }
+    let bad = Math.abs(x) > lim || Math.abs(z) > lim || y < groundH(x, z) - 1.2; // outside the map or under the ground
+    if (!bad) for (const b of boxes) if (!b.dead && x > b.min.x + 0.2 && x < b.max.x - 0.2 && y + 0.5 > b.min.y + 0.2 && y + 0.5 < b.max.y - 0.2 && z > b.min.z + 0.2 && z < b.max.z - 0.2) { bad = true; break; } // inside a wall
+    w.bad = bad ? w.bad + step : 0;
+    const gap = Math.min(y - groundH(x, z), rayWorld(_o.set(x, y + 0.5, z), _d.set(0, -1, 0)) - 0.5); // hovering: nothing below and not falling
+    w.air = gap > 3 ? (y >= w.y - 0.02 ? w.air + step : w.air) : 0;
+    w.y = y;
+    if (w.bad > 1.5) report(w, f.id, 'pos');
+    if (w.air > 3) report(w, f.id, 'air');
+    while (w.pend.length && t - w.pend[0].t > 900) { // hits that left no mark
+      const p = w.pend.shift();
+      if (p.dmg < 12 || net.clown) continue;
+      w.miss = f.deaths !== p.deaths || f.hp <= p.hp - p.dmg * 0.35 ? 0 : w.miss + 1;
+      if (w.miss >= 5) { w.miss = 0; report(w, f.id, 'god'); }
+    }
+  }
+}
 function hostOnData(from, m) {
   if (!m || typeof m !== 'object') return;
   const f = fighterById(from);
@@ -4013,6 +4047,7 @@ function update(dt) {
   updateConq(dt);
   updateTactical(dt);
   updateLoot(dt);
+  witness(dt);
   buffs.dmg = Math.max(0, buffs.dmg - dt); buffs.speed = Math.max(0, buffs.speed - dt);
   if (authority()) for (const f of fighters) {
     if (!f.active) continue;

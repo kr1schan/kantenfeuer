@@ -34,6 +34,7 @@ export class Room extends DurableObject {
     this.paid = new Map(); // "killer>victim" -> time of the last paid kill
     this.st = new Map(); // per player id: what the referee remembers
     this.pos = new Map(); // per fighter id (bots too): last known position
+    this.sus = new Map(); // suspect id -> (witness id -> time): what the other browsers, who know the map, reported
     this.clowns = new Set(); // profile ids caught cheating: stays for as long as the room lives
   }
 
@@ -71,7 +72,7 @@ export class Room extends DurableObject {
     const a = { id: 'p' + n, joined: Math.max(Date.now(), ...list.map((p) => p.a.joined + 1)), pid: PID.test(pid) ? pid : '' };
     if (a.pid && this.clowns.has(a.pid)) a.clown = true; // leaving and coming back does not help
     server.serializeAttachment(a);
-    this.st.delete(a.id); this.pos.delete(a.id);
+    this.st.delete(a.id); this.pos.delete(a.id); this.sus.delete(a.id);
     list.push({ ws: server, a });
     server.send(JSON.stringify({ t: 'hello', you: a.id, host: this.hostOf(list), clowns: list.filter((p) => p.a.clown).map((p) => p.a.id) }));
     if (a.clown) for (const p of list) if (p.ws !== server) try { p.ws.send(JSON.stringify({ t: 'clown', id: a.id })); } catch { /* closing */ }
@@ -104,6 +105,22 @@ export class Room extends DurableObject {
     if (step > 12) { s.pt = now; if (++s.tele >= 3) { s.tele = 0; this.strike(ws, a, s, now); } return; } // teleporting
     s.acc += step; s.accT += now - s.pt; s.pt = now;
     if (s.accT >= 2000) { if (s.acc / s.accT > 0.024) this.strike(ws, a, s, now); s.acc = s.accT = 0; s.tele = Math.max(0, s.tele - 0.2); }
+  }
+
+  witness(a, d, now, others) { // somebody saw a player inside a wall, hovering, or shrugging off hits
+    if (!d || d.t !== 'sus' || typeof d.id !== 'string' || a.clown) return;
+    const me = this.state(a.id);
+    if (me.strikes - (now - me.sT) / 45000 > 0.4) return; // witnesses under suspicion themselves are not heard
+    const target = others.find((p) => p.a.id === d.id);
+    if (!target || target.a.clown) return;
+    const seen = this.sus.get(d.id) || new Map();
+    this.sus.set(d.id, seen);
+    seen.set(a.id, now);
+    let n = 0;
+    for (const [id, t] of seen) if (now - t < 30000 && others.some((p) => p.a.id === id) || id === a.id) n++;
+    if (n < Math.min(2, others.length)) return; // two witnesses, or the only other player in the room
+    this.sus.delete(d.id);
+    this.strike(target.ws, target.a, this.state(d.id), now, 3);
   }
 
   inspect(ws, a, d, now, isHost) { // false: the message is not passed on
@@ -159,6 +176,7 @@ export class Room extends DurableObject {
     try { msg = JSON.parse(raw); } catch { return; }
     if (!msg || typeof msg.to !== 'string') return;
     const others = this.peers(ws), all = [...others, { ws, a }];
+    if (msg.to === '!') return this.witness(a, msg.d, now, others);
     const isHost = this.hostOf(all) === a.id;
     if (!this.inspect(ws, a, msg.d, now, isHost)) return;
     const out = JSON.stringify({ from: a.id, d: msg.d });

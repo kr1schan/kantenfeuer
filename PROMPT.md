@@ -54,6 +54,7 @@ Die Waffen in der Hand sind aus vielen Quadern und Zylindern gebaut (Lauf, Schie
 ## Schummelschutz (im Server)
 - Der Server prüft beim Weiterleiten: Lauftempo über 24 m/s, Sprünge, Feuerrate, Schaden pro Sekunde, Einzelschaden, und dass zu jedem Treffer ein Schuss gehört, der beim Schützen beginnt und beim Opfer endet. Unplausible Treffer werden verworfen und geben Strafpunkte, die langsam verfallen.
 - Ab drei Strafpunkten wird der Spieler zum Clown: alle seine Treffer verfallen, bei allen erscheint 🤡 vor dem Namen, jeder seiner Schüsse hupt und verstreut Konfetti. Das bleibt auch nach erneutem Beitreten. Ist es der Raumleiter, wird er getrennt und ein anderer übernimmt.
+- Zeugen: Jeder Browser kennt die Karte und meldet dem Server Mitspieler, die länger in einer Wand, unter dem Boden oder außerhalb stehen, schweben ohne zu fallen oder fünf Treffer in Folge ohne Schaden wegstecken. Bei zwei Zeugen (oder dem einzigen anderen Spieler) wird der Gemeldete zum Clown.
 - Der Raumleiter verwirft zusätzlich Treffer ohne Sichtlinie (großzügig geprüft, damit Verzögerung niemanden bestraft).
 
 ## Karten (aus einem Startwert erzeugt, punktsymmetrisch, bei allen Spielern identisch)
