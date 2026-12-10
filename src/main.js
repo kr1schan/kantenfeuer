@@ -1257,17 +1257,18 @@ function damage(target, attacker, dmg, head, zone = 1) { // authority only; zone
   if (target.kind === 'local') hurtFx(attacker, dmg);
   else if (target.kind === 'remote') sendTo(target.id, { t: 'dmg', from: attacker.id, dmg });
   else { target.attacker = attacker; target.attackerT = now; }
-  if (target.hp <= 0) {
-    target.hp = 0; target.deaths++; target.respawnT = 3;
-    if (attacker !== target) { attacker.kills++; attacker.score += head ? 150 : 100; }
-    broadcast({ t: 'kill', k: attacker.id, v: target.id, head: !!head });
-    onKill(attacker, target, head);
-  }
+  if (target.hp <= 0) slay(target, attacker, head);
+}
+function slay(target, attacker, head) { // authority only
+  target.hp = 0; target.deaths++; target.respawnT = 3;
+  if (attacker !== target) { attacker.kills++; attacker.score += head ? 150 : 100; }
+  broadcast({ t: 'kill', k: attacker.id, v: target.id, head: !!head });
+  onKill(attacker, target, head);
 }
 // presentation of a kill; runs on every machine
 function onKill(attacker, target, head) {
   target.alive = false; target.deadT = 0;
-  const tag = (f) => `<b${f.isPlayer ? ' class="me"' : ''}${tdm() ? ` style="color:${hex(TEAM_COL[f.team])}"` : ''}>${esc(f.name)}</b>`;
+  const tag = (f) => `<b${f.isPlayer ? ' class="me"' : ''}${tdm() ? ` style="color:${hex(TEAM_COL[f.team])}"` : ''}>${f.clown ? '🤡 ' : ''}${esc(f.name)}</b>`;
   const row = document.createElement('div');
   const self = attacker === target;
   row.innerHTML = self ? `${tag(target)}<em>✸</em>Eigentor` : `${tag(attacker)}<em>${head ? '◎' : '▸'}</em>${tag(target)}`;
@@ -1353,14 +1354,47 @@ function onXp(m) { // the server paid out for a kill on another human
 // ---- caught cheaters: the server strips their weapons, everybody hears and sees it
 function honk() { tone(470, 300, 0.2, 0.35, 'sawtooth'); tone(700, 450, 0.2, 0.2, 'square'); }
 function confetti(pos) { for (const c of [0xff5fa2, 0xffd84a, 0x5ee0d0, 0x7aa8ff, 0xff7a59]) addSparks(pos, c, 3, 3); }
-function setClown(id) {
-  if (id === net.myId) { if (!net.clown) announce('Schummelei erkannt – deine Waffen verschießen ab jetzt nur noch Konfetti', true); net.clown = true; }
+const SHAME = ['Ich habe geschummelt. Es tut mir leid.', 'Ohne Hilfsprogramm treffe ich leider nichts.', 'Bitte nicht lachen, ich bin nur ein Clown.', 'Meine Waffe verschießt Konfetti. Verdient.', 'Mama hat gesagt, Schummeln lohnt sich nicht.', 'Hup hup!'];
+const clownGeo = { nose: new THREE.SphereGeometry(0.13, 12, 10), hair: new THREE.SphereGeometry(0.17, 10, 8), beam: new THREE.CylinderGeometry(0.25, 0.25, 60, 8, 1, true) };
+function clownSign() {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 128;
+  const g = c.getContext('2d'); g.font = '900 58px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 10; g.strokeStyle = '#000'; g.strokeText('🤡 SCHUMMLER', 256, 68);
+  g.fillStyle = '#ff3d8b'; g.fillText('🤡 SCHUMMLER', 256, 68);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false });
+}
+let clownSignMat = null;
+function dressClown(f) { // red nose, rainbow wig, a sign and a beam of light everybody sees through walls
+  const g = f.mesh && f.mesh.group;
+  if (!g || g.userData.clown) return;
+  const kit = (g.userData.clown = new THREE.Group());
+  const nose = new THREE.Mesh(clownGeo.nose, new THREE.MeshBasicMaterial({ color: 0xff1030 })); nose.position.set(0, 1.63, -0.27);
+  kit.add(nose);
+  [0xff5fa2, 0xffd84a, 0x5ee0d0, 0x7aa8ff, 0xff7a59, 0xb06bff].forEach((c, i) => { const a = i / 6 * Math.PI * 2, h = new THREE.Mesh(clownGeo.hair, new THREE.MeshBasicMaterial({ color: c })); h.position.set(Math.cos(a) * 0.26, 1.92 + (i % 2) * 0.08, Math.sin(a) * 0.26 + 0.04); kit.add(h); });
+  const sign = new THREE.Sprite((clownSignMat ||= clownSign())); sign.scale.set(4.4, 1.1, 1); sign.position.y = 3.3; sign.renderOrder = 20;
+  const beam = new THREE.Mesh(clownGeo.beam, new THREE.MeshBasicMaterial({ color: 0xff3d8b, transparent: true, opacity: 0.35, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false })); beam.position.y = 33; beam.renderOrder = 19;
+  kit.add(sign, beam);
+  g.add(kit);
+}
+function updateClowns(dt) { // clowns cannot hide: always on the radar, honking, wobbling
+  for (const id of net.clowns || []) { const f = fighterById(id); if (f && !f.clown) { f.clown = true; f.look = null; refreshLooks(); } } // caught before we knew them
+  for (const f of fighters) {
+    if (!f.clown || !f.active || f === player) continue;
+    dressClown(f);
+    f.radarT = 2.5;
+    const kit = f.mesh.group.userData.clown;
+    if (kit) { kit.rotation.y = Math.sin(now * 5) * 0.25; kit.children[kit.children.length - 2].scale.setScalar(1 + Math.sin(now * 7) * 0.08).multiply(_a.set(4.4, 1.1, 1)); }
+    if ((f.honkT = (f.honkT || 0) - dt) <= 0 && f.alive) { f.honkT = rand(2.5, 4.5); const sp = spatial(f.pos.x, f.pos.z, 70); if (sp.vol > 0.03) { tone(470, 300, 0.2, 0.3 * sp.vol, 'sawtooth'); tone(700, 450, 0.2, 0.18 * sp.vol, 'square'); } }
+  }
+}
+function setClown(id, why) {
+  if (id === net.myId) { if (!net.clown) { announce(`Schummelei erkannt${why ? ' (' + why + ')' : ''} – du bist jetzt 12 Stunden der Clown: Konfetti statt Kugeln, 500 Punkte Abzug`, true); $('clownbar').style.display = 'block'; } net.clown = true; }
   (net.clowns ||= []).includes(id) || net.clowns.push(id);
   const f = fighterById(id);
   if (!f || f.clown) return;
   f.clown = true; f.look = null;
   refreshLooks();
-  if (f !== player) announce(`🤡 ${f.name} wurde beim Schummeln erwischt und schießt jetzt Konfetti`, true);
+  if (f !== player) { announce(`🤡 ${f.name} wurde beim Schummeln erwischt${why ? ' (' + why + ')' : ''} – Clown-Jagd bringt doppelte Punkte`, true); honk(); }
 }
 const killKind = { v: '', kind: '', t: 0 }; // what the local player last hit somebody with (for the kill banner)
 function resetStats() { stat.shots = stat.hits = stat.streak = stat.bestStreak = 0; multi = 0; lastKillT = -99; }
@@ -3472,8 +3506,8 @@ function endMatch() {
 }
 
 // ---------------------------------------------------------------- multiplayer (relay server; one browser is the authority, the "host")
-const snapshot = () => ({ t: 'snap', time: r2(timeLeft), o: opsOn() ? [ops.wins[0], ops.wins[1]] : undefined, c: conqOn() ? [Math.floor(conq.score[0]), Math.floor(conq.score[1]), ...conq.pts.flatMap((p) => [p.own, r2(p.prog)])] : undefined, v: vehicles.map((v) => [v.id, ...vehState(v), Math.ceil(v.hp), v.alive ? 1 : 0, v.driver ? v.driver.id : '', v.air ? 1 : 0]), l: loot.map((b) => (b.active ? 1 : 0)).join(''),
-  f: fighters.filter((f) => f.active).map((f) => [f.id, r2(f.pos.x), r2(f.pos.y), r2(f.pos.z), r2(f.yaw), Math.ceil(f.hp), f.alive ? 1 : 0, f.kills, f.deaths, f.score, f.prot ? 1 : 0, f.team, f.crouch ? 1 : 0, f.item ?? -1, (f.bleed ? 1 : 0) | (f.legHit ? 2 : 0)]) });
+const snapshot = () => ({ t: 'snap', time: r2(timeLeft), tm: tdm() ? 1 : 0, run: running() ? 1 : 0, o: opsOn() ? [ops.wins[0], ops.wins[1]] : undefined, c: conqOn() ? [Math.floor(conq.score[0]), Math.floor(conq.score[1]), ...conq.pts.flatMap((p) => [p.own, r2(p.prog)])] : undefined, v: vehicles.map((v) => [v.id, ...vehState(v), Math.ceil(v.hp), v.alive ? 1 : 0, v.driver ? v.driver.id : '', v.air ? 1 : 0]), l: loot.map((b) => (b.active ? 1 : 0)).join(''),
+  f: fighters.filter((f) => f.active).map((f) => [f.id, r2(f.pos.x), r2(f.pos.y), r2(f.pos.z), r2(f.yaw), Math.ceil(f.hp), f.alive ? 1 : 0, f.kills, f.deaths, f.score, f.prot ? 1 : 0, f.team, f.crouch ? 1 : 0, f.item ?? -1, (f.bleed ? 1 : 0) | (f.legHit ? 2 : 0), f.spawnSeq]) });
 const sendRoster = () => { broadcast({ t: 'roster', players: fighters.filter((f) => f.kind !== 'bot').map((f) => [f.id, f.name, f.team]) }); if (state === 'ended') setState('ended'); };
 const PROJ_KINDS = ['k', 'g', 's', 'f', 't', 'b', 'r'];
 const okVec = (v) => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
@@ -3547,7 +3581,9 @@ function hostOnData(from, m) {
     if (f.inVeh && Array.isArray(m.v) && m.v.length === 9 && m.v.every(Number.isFinite)) { f.inVeh.net = m.v; f.inVeh.air = !!m.v[8]; }
   } else if (m.t === 'hit') {
     const v = fighterById(m.v);
-    if (v && f.alive && Number.isFinite(m.dmg) && (v === f || f.inVeh || performance.now() - (f.projT || -1e9) < 15000 || sees(f, v))) damage(v, f, clamp(m.dmg, 0, 400), !!m.head, m.z === 0 ? 0 : m.z === 2 ? 2 : 1);
+    const ok = v && (v === f || f.inVeh || performance.now() - (f.projT || -1e9) < 12000 || sees(f, v));
+    if (v && !ok) sendTo('!', { t: 'veto', id: v.id, by: f.id }); // tell the referee why this hit does not count
+    if (ok && f.alive && Number.isFinite(m.dmg)) damage(v, f, clamp(m.dmg, 0, 400), !!m.head, m.z === 0 ? 0 : m.z === 2 ? 2 : 1);
   } else if (m.t === 'shot' && okVec(m.a) && okVec(m.b)) {
     const s = { t: 'shot', id: f.id, w: m.w === 1 ? 1 : 0, q: m.q ? 1 : 0, a: m.a, b: m.b };
     shotFx(s);
@@ -3726,9 +3762,11 @@ function onRelay(ws, m, code, create) {
     return setStatus(m.e === 'notfound' ? 'Raum ' + code + ' wurde nicht gefunden.' : m.e === 'full' ? 'Der Raum ist voll.' : 'Verbindungsfehler.');
   }
   if (m.t === 'xp') return onXp(m);
-  if (m.t === 'clown') return setClown(m.id);
+  if (m.t === 'die') { const v = fighterById(m.v); if (mode === 'host' && v && v.alive && v.active && running()) slay(v, fighterById(m.k) || v, false); return; } // the referee's account ran empty
+  if (m.t === 'shame') { const f = fighterById(m.id); if (f) { chatShow({ id: f.id, name: '🤡 ' + f.name, m: SHAME[(Math.random() * SHAME.length) | 0] }); f.shameT = 3; } return; }
+  if (m.t === 'clown') return setClown(m.id, m.why);
   if (m.t === 'hello') {
-    net.clown = false; net.clowns = Array.isArray(m.clowns) ? m.clowns : [];
+    net.clown = false; $('clownbar').style.display = 'none'; net.clowns = Array.isArray(m.clowns) ? m.clowns : [];
     if (net.clowns.includes(m.you)) setTimeout(() => setClown(m.you), 0);
     net.myId = m.you; net.hostId = m.host; net.code = code; net.lastSeen = performance.now();
     player.id = m.you;
@@ -3740,6 +3778,8 @@ function onRelay(ws, m, code, create) {
     return;
   }
   if (m.t === 'peer-') {
+    if (net.clowns) net.clowns = net.clowns.filter((id) => id !== m.id); // the id may be handed to somebody innocent next
+    { const f = fighterById(m.id); if (f) f.clown = false; }
     if (mode === 'host') return hostOnClose(m.id);
     const wasHost = m.id === net.hostId;
     net.hostId = m.host; net.lastSeen = performance.now();
@@ -3783,13 +3823,15 @@ function connect(code, create) {
     try { m = JSON.parse(e.data); } catch { return; }
     onRelay(ws, m, code, create);
   };
-  ws.onclose = () => {
+  ws.onclose = (e) => {
     if (net.ws !== ws) return;
+    if (e.code === 4001) return leaveSession('🤡 Beim Schummeln erwischt. Der Raum läuft ohne dich als Leiter weiter.');
     if (mode === 'solo') { net.ws = null; clearInterval(net.joinTimer); setStatus('Der Spielserver ist nicht erreichbar.'); }
     else leaveSession('Die Verbindung zum Spielserver wurde getrennt.');
   };
 }
 function leaveSession(msg = '') {
+  $('clownbar').style.display = 'none';
   const ws = net.ws;
   net.ws = null; net.code = ''; net.myId = net.hostId = '';
   lobby = false; votes.clear(); voteCount[0] = voteCount[1] = 0; showVotes(); $('chatlog').innerHTML = '';
@@ -4048,6 +4090,7 @@ function update(dt) {
   updateTactical(dt);
   updateLoot(dt);
   witness(dt);
+  updateClowns(dt);
   buffs.dmg = Math.max(0, buffs.dmg - dt); buffs.speed = Math.max(0, buffs.speed - dt);
   if (authority()) for (const f of fighters) {
     if (!f.active) continue;

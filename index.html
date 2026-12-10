@@ -245,6 +245,9 @@
   #ptree button:disabled, #pitems button:disabled { opacity: .4; }
   #pitems button.on { background: var(--gold, #ffd84a); }
 
+  #clownbar { display: none; position: fixed; left: 0; right: 0; top: 18%; z-index: 30; padding: 10px; text-align: center; pointer-events: none; font-family: var(--disp); font-size: 44px; font-weight: 800; font-style: italic; letter-spacing: .06em; color: #fff; background: repeating-linear-gradient(45deg, #ff3d8b 0 24px, #ffd84a 24px 48px); text-shadow: 0 2px 0 #000, 0 0 12px #000; animation: clownwob .5s ease-in-out infinite alternate; }
+  @keyframes clownwob { from { transform: rotate(-1.5deg); } to { transform: rotate(1.5deg); } }
+
   #session { text-align: center; }
   #roominfo { margin-bottom: 16px; }
   #roomcode { display: block; font-family: var(--disp); font-size: 64px; font-weight: 800; font-style: italic; line-height: 1; letter-spacing: .14em; color: var(--mint); margin: 2px 0 8px; user-select: text; }
@@ -394,6 +397,7 @@
   </div>
 </div>
 
+<div id="clownbar">🤡 SCHUMMLER – deine Waffen verschießen Konfetti 🤡</div>
 <div id="chat" class="hidden"><div id="chatlog"></div><input id="chatin" type="text" maxlength="120" placeholder="Nachricht – Enter sendet" autocomplete="off"></div>
 
 <script type="module" src="/src/main.js"></script>
