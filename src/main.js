@@ -6,6 +6,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { figures, loadFigures, makeFigure, makePreview, cleanLook, cosmeticName, COSMETICS } from './figures.js';
 import '@fontsource/barlow-condensed/500.css';
 import '@fontsource/barlow-condensed/600.css';
 import '@fontsource/barlow-condensed/700.css';
@@ -201,11 +202,24 @@ const SURFACE = {
 };
 // one material per surface; every box is an instance of a unit cube. The shader maps the texture in world space
 // (so it never stretches) and draws a light bevel along the edges of each box.
-const SURF_MAT = {};
+// Photographed surfaces (CC0, polyhaven.com) replace the painted ones as soon as they are loaded:
+// colour, a normal map for the relief, and a packed map with ambient occlusion (red) and roughness (green).
+const texLoader = new THREE.TextureLoader();
+function loadTex(file, srgb) {
+  return new Promise((ok) => texLoader.load(`tex/${file}.webp`, (t) => {
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    ok(t);
+  }, undefined, () => ok(null)));
+}
+const loadPbr = (name) => Promise.all([loadTex(name + '_d', true), loadTex(name + '_n'), loadTex(name + '_a')]).then((l) => (l.every(Boolean) ? l : null));
+const SURF_MAT = {}, SURF_SCALE = { concrete: 0.45, brick: 0.85, metal: 0.6, wood: 0.5, plaster: 0.5 };
 for (const [name, tex] of Object.entries(SURFACE)) {
+  const U = { uTex: { value: tex }, uNor: { value: null }, uArm: { value: null }, uPbr: { value: 0 }, uTile: { value: 0.5 } };
+  loadPbr(name).then((l) => { if (l) { U.uTex.value = l[0]; U.uNor.value = l[1]; U.uArm.value = l[2]; U.uTile.value = SURF_SCALE[name]; U.uPbr.value = 1; } });
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: name === 'metal' ? 0.55 : 0.9, metalness: name === 'metal' ? 0.25 : 0 });
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.uTex = { value: tex };
+    Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWp; varying vec3 vWn; varying vec3 vLocal; varying vec3 vSize;')
       .replace('#include <project_vertex>', `#include <project_vertex>
@@ -216,23 +230,28 @@ for (const [name, tex] of Object.entries(SURFACE)) {
         vWp = (wm * vec4(transformed, 1.0)).xyz; vWn = normal; vLocal = position;
         vSize = vec3(length(wm[0].xyz), length(wm[1].xyz), length(wm[2].xyz));`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D uTex; varying vec3 vWp; varying vec3 vWn; varying vec3 vLocal; varying vec3 vSize;')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D uTex; uniform sampler2D uNor; uniform sampler2D uArm; uniform float uPbr; uniform float uTile; varying vec3 vWp; varying vec3 vWn; varying vec3 vLocal; varying vec3 vSize;')
       .replace('#include <map_fragment>', `#include <map_fragment>
         vec3 an = abs(vWn);
         vec2 tuv = an.y > 0.5 ? vWp.xz : an.x > 0.5 ? vWp.zy : vWp.xy;
-        diffuseColor.rgb *= texture2D(uTex, tuv * 0.5).rgb;
+        tuv *= uTile;
+        vec3 txc = texture2D(uTex, tuv).rgb, arm = texture2D(uArm, tuv).rgb;
+        if (uPbr > 0.5) txc = mix(vec3(dot(txc, vec3(0.3, 0.6, 0.1))), txc, 0.6) * 1.45 * mix(1.0, arm.r, 0.85); // the theme tints the photo; crevices stay dark
+        diffuseColor.rgb *= txc;
         vec3 ed = (0.5 - abs(vLocal)) * vSize;
         float edge = an.y > 0.5 ? min(ed.x, ed.z) : an.x > 0.5 ? min(ed.y, ed.z) : min(ed.x, ed.y);
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.5 + 0.04, (1.0 - smoothstep(0.02, 0.07, edge)) * 0.6);
         if (an.y < 0.5) diffuseColor.rgb *= mix(0.68, 1.0, smoothstep(0.0, 0.8, (vLocal.y + 0.5) * vSize.y)); // grime and shade at the foot of every wall`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        { // bump mapping straight from the surface texture
-          float h0 = texture2D(uTex, tuv * 0.5).r, hu = texture2D(uTex, (tuv + vec2(0.03, 0.0)) * 0.5).r, hv = texture2D(uTex, (tuv + vec2(0.0, 0.03)) * 0.5).r;
+        { // relief: from the normal map, or (until it is loaded) straight from the painted texture
           vec3 du = an.y > 0.5 ? vec3(1.0, 0.0, 0.0) : an.x > 0.5 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
           vec3 dv = an.y > 0.5 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
-          vec3 bn = normalize(vWn - (du * (hu - h0) + dv * (hv - h0)) * 3.2);
+          vec3 bn;
+          if (uPbr > 0.5) { vec3 tn = texture2D(uNor, tuv).xyz * 2.0 - 1.0; bn = normalize(vWn * tn.z + (du * tn.x + dv * tn.y) * 1.6); }
+          else { float h0 = texture2D(uTex, tuv).r, hu = texture2D(uTex, tuv + vec2(0.015, 0.0)).r, hv = texture2D(uTex, tuv + vec2(0.0, 0.015)).r; bn = normalize(vWn - (du * (hu - h0) + dv * (hv - h0)) * 3.2); }
           normal = normalize((viewMatrix * vec4(bn, 0.0)).xyz);
-        }`);
+        }`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  if (uPbr > 0.5) roughnessFactor = clamp(roughnessFactor * (0.35 + arm.g), 0.08, 1.0);');
   };
   SURF_MAT[name] = m;
 }
@@ -297,6 +316,22 @@ groundTex.repeat.set(70, 70);
 const terrainMesh = new THREE.Mesh(terrainGeo, new THREE.MeshStandardMaterial({ vertexColors: true, map: groundTex, bumpMap: groundTex, bumpScale: 2.2, roughness: 0.95 }));
 terrainMesh.receiveShadow = true; terrainMesh.visible = false;
 scene.add(terrainMesh);
+let floorPbr = false;
+const floorTint = () => { if (floorPbr) floor.material.color.set(COL.floor[0]).lerp(_col.set(COL.floor[1]), 0.5).multiplyScalar(2.3); };
+loadPbr('floor').then((l) => {
+  if (!l) return;
+  for (const t of l) t.repeat.set((S_MAX * 2 + 2) / 2, (S_MAX * 2 + 2) / 2);
+  Object.assign(floor.material, { map: l[0], bumpMap: null, normalMap: l[1], roughnessMap: l[2] });
+  floor.material.normalScale.set(1.5, 1.5);
+  floor.material.needsUpdate = true; floorPbr = true; floorTint();
+});
+loadPbr('ground').then((l) => {
+  if (!l) return;
+  for (const t of l) t.repeat.set(36, 36);
+  Object.assign(terrainMesh.material, { map: l[0], bumpMap: null, normalMap: l[1], roughnessMap: l[2] });
+  terrainMesh.material.normalScale.set(1.8, 1.8); terrainMesh.material.color.setScalar(1.7);
+  terrainMesh.material.needsUpdate = true;
+});
 function buildTerrain(rnd) {
   // smooth value noise, mirrored through the centre so both teams get the same ground
   const G2 = 64, grid = new Float32Array(G2 * G2);
@@ -348,6 +383,7 @@ function applyTheme(t) {
   g.strokeStyle = 'rgba(0,0,0,0.25)'; g.lineWidth = 1.2;
   for (let i = 0; i < 10; i++) { let x = Math.random() * n, y = Math.random() * n; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 6; k++) { x += rand(-22, 22); y += rand(-22, 22); g.lineTo(x, y); } g.stroke(); }
   floorTex.needsUpdate = true;
+  floorTint();
 }
 
 // jump pads (the beam is an animated shader: rings travelling upwards)
@@ -1053,9 +1089,7 @@ function colourBox(w, h, d, x, y, z, color) {
   return g;
 }
 const shade = (c, k) => new THREE.Color(c).multiplyScalar(k).getHex();
-function makeBodyMesh(color, name) {
-  const g = new THREE.Group();
-  g.rotation.order = 'YXZ';
+function boxBody(g, color) { // stand-in until the character models are loaded
   const B = colourBox, cloth = shade(color, 0.82), dark = shade(color, 0.5), gear = 0x23262f, boot = 0x15171c, metal = 0x2b2f3a, skin = 0xe8c9a0;
   const body = new THREE.Mesh(mergeGeometries([
     B(0.54, 0.62, 0.3, 0, 1.12, 0, cloth), B(0.58, 0.36, 0.35, 0, 1.2, 0, gear), B(0.3, 0.16, 0.06, 0, 1.2, -0.2, dark), // torso, vest, pouch
@@ -1078,6 +1112,13 @@ function makeBodyMesh(color, name) {
     g.add(pivot);
     return pivot;
   });
+  return legs;
+}
+function makeBodyMesh(color, name, cos = null, tint = null) {
+  const g = new THREE.Group();
+  g.rotation.order = 'YXZ';
+  let legs = null, fig = null;
+  if (figures.ready) { fig = makeFigure(cos, tint); g.add(fig.root); } else legs = boxBody(g, color);
   const c = document.createElement('canvas');
   c.width = 256; c.height = 64;
   const ctx = c.getContext('2d');
@@ -1087,7 +1128,7 @@ function makeBodyMesh(color, name) {
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
-  tag.scale.set(1.8, 0.45, 1); tag.position.y = 2.35;
+  tag.scale.set(1.8, 0.45, 1); tag.position.y = fig && fig.hasHat ? 2.8 : 2.35;
   g.add(tag);
   const shield = new THREE.Mesh(shieldGeo, shieldMat);
   shield.scale.set(0.95, 1.2, 0.95); shield.position.y = 1.0; shield.visible = false;
@@ -1097,12 +1138,13 @@ function makeBodyMesh(color, name) {
   g.add(flash);
   g.visible = false;
   scene.add(g);
-  return { group: g, legs, tag, shield, flash };
+  return { group: g, legs, fig, tag, shield, flash };
 }
 const BOT_DEFS = [['Kantenkarl', 0xe0705a], ['Voxelvera', 0x5ee0d0], ['Blockbert', 0xf2c14e], ['Quaderquinn', 0xb07cff], ['Würfelwanda', 0xff6fa8], ['Polyphil', 0x7fd35c], ['Pixelpaula', 0x5aa2ff]];
+const BOT_LOOKS = [[2, 0, 0], [4, 2, 2], [3, 1, 1], [0, -1, 3], [1, -1, -1], [0, 5, -1], [2, 4, -1]]; // [skin, hat, cape]
 const bots = BOT_DEFS.map(([name, color], i) => {
   const b = makeFighter('b' + i, name, color, 'bot');
-  Object.assign(b, { mesh: makeBodyMesh(color, name), path: null, pathIdx: 0, target: null, thinkT: Math.random() * 0.25, seeT: 0, fireCd: 0, burst: 4, pauseT: 0,
+  Object.assign(b, { cos: BOT_LOOKS[i], mesh: makeBodyMesh(color, name), path: null, pathIdx: 0, target: null, thinkT: Math.random() * 0.25, seeT: 0, fireCd: 0, burst: 4, pauseT: 0,
     repathT: 0, stuckT: 0, strafeDir: 1, strafeT: 0, attacker: null, attackerT: 0 });
   return b;
 });
@@ -1116,7 +1158,7 @@ function addRemote(id, name) {
 function removeRemote(f) {
   if (votes.delete(f.id) && authority()) tallyVotes();
   for (const v of vehicles) if (v.driver === f) { v.driver = null; v.net = null; if (authority() && v.air) destroyVehicle(v, null); }
-  scene.remove(f.mesh.group);
+  scene.remove(f.mesh.group); if (f.mesh.fig) f.mesh.fig.dispose();
   fighters.splice(fighters.indexOf(f), 1);
 }
 // ---- teams (team deathmatch): fighters wear their team colour; team mates' name tags show through walls
@@ -1125,16 +1167,17 @@ const MODES = ['ffa', 'tdm', 'conq', 'ops'], MODE_NAME = { ffa: 'Jeder gegen jed
 const tdm = () => gameMode !== 'ffa'; // any mode with two teams
 const mate = (a, b) => tdm() && a !== b && a.team === b.team;
 function refreshLooks() {
-  for (const id of net.clowns || []) { const f = fighterById(id); if (f && !f.clown) { f.clown = true; f.look = null; } } // late joiners learn who was caught
+  for (const id of net.clowns || []) { const f = fighterById(id); if (f && !f.clown) { f.clown = true; f.look = f.lookKey = null; } } // late joiners learn who was caught
   for (const f of fighters) {
     if (!f.mesh) continue;
-    const want = tdm() ? TEAM_COL[f.team] : f.color;
-    if (f.look !== want) {
+    const want = tdm() ? TEAM_COL[f.team] : f.color, key = want + '|' + (f.cos || []).join() + '|' + figures.ready;
+    if (f.lookKey !== key) {
       const old = f.mesh.group;
-      f.mesh = makeBodyMesh(want, (f.clown ? '🤡 ' : '') + f.name);
+      if (f.mesh.fig) f.mesh.fig.dispose();
+      f.mesh = makeBodyMesh(want, (f.clown ? '🤡 ' : '') + f.name, f.cos, tdm() ? want : null);
       f.mesh.group.position.copy(old.position); f.mesh.group.rotation.copy(old.rotation); f.mesh.group.visible = old.visible;
       scene.remove(old);
-      f.look = want;
+      f.look = want; f.lookKey = key;
     }
     f.mesh.tag.material.depthTest = !mate(f, player);
     f.mesh.tag.renderOrder = mate(f, player) ? 10 : 0;
@@ -1332,8 +1375,41 @@ const leg = (i) => legend === i && profile.items.includes(i);
 const reloadK = () => (tal(1, 1) ? 0.88 : 1) * (leg(1) ? 0.8 : 1) * (leg(6) && rushT > 0 ? 0.8 : 1);
 const recoilK = () => (tal(0, 2) ? 0.75 : 1) * (leg(4) ? 0.65 : 1);
 const moveK = () => (tal(1, 3) ? 1.05 : 1) * (leg(2) ? 1.06 : 1) * (leg(6) && rushT > 0 ? 1.15 : 1);
+// ---- the locker: skin, hat and cape. Everything but the first skin has to be found (the server keeps the finds)
+let myLook = [0, -1, -1], preview = null, tab = 'play';
+try { myLook = cleanLook(JSON.parse(localStorage.getItem('kf-look'))); } catch { /* keep the default */ }
+const LOOK_KINDS = [['skin', 'lskin'], ['hat', 'lhat'], ['cape', 'lcape']];
+const owns = (kind, i) => i < 0 || (kind === 'skin' && i === 0) || profile.items.includes(COSMETICS[kind][i][1]);
+const wornLook = () => myLook.map((v, k) => (owns(LOOK_KINDS[k][0], v) ? v : k ? -1 : 0)); // only what really is in the locker
+function applyLook() { // tell the others what we wear
+  const l = wornLook(), changed = !player.cos || l.join() !== player.cos.join();
+  player.cos = l;
+  if (!changed) return;
+  if (mode === 'client') sendHost({ t: 'look', l }); else if (mode === 'host') sendRoster();
+}
+function drawLocker() {
+  let have = 1, all = 0;
+  LOOK_KINDS.forEach(([kind, el], k) => {
+    const list = COSMETICS[kind], worn = wornLook()[k];
+    all += list.length; have += list.filter((e, i) => !(kind === 'skin' && i === 0) && owns(kind, i)).length;
+    $(el).innerHTML = (k ? `<button data-i="-1" class="${worn < 0 ? 'on' : ''}"><b>Ohne</b><i>&nbsp;</i></button>` : '')
+      + list.map(([n], i) => `<button data-i="${i}" class="${worn === i ? 'on' : ''}" ${owns(kind, i) ? '' : 'disabled'}><b>${owns(kind, i) ? n : '???'}</b><i>${owns(kind, i) ? (worn === i ? 'angezogen' : 'im Spind') : 'noch nicht gefunden'}</i></button>`).join('');
+  });
+  $('lookcount').textContent = profile.ok ? `${have} von ${all} gefunden` : 'Funde nur mit Spielserver';
+  if (tab !== 'locker' || !figures.ready) return;
+  preview ||= makePreview($('lookcv'));
+  preview.setLook(wornLook());
+}
+function showTab(t) {
+  tab = t;
+  for (const b of $('tabs').children) b.classList.toggle('on', b.dataset.t === t);
+  for (const p of document.querySelectorAll('#menu .tab')) p.classList.toggle('hidden', p.dataset.tab !== t);
+  if (t === 'locker') { $('tablocker').classList.remove('new'); drawLocker(); }
+}
 function drawProfile() {
   const lv = levelOf(profile.xp), a = levelXp(lv), b = levelXp(lv + 1), free = Math.max(0, lv - 1 - talentSum());
+  $('tabprofile').textContent = profile.ok ? `Profil · Stufe ${lv}` : 'Profil';
+  $('tabprofile').classList.toggle('new', profile.ok && free > 0);
   $('psum').textContent = profile.ok ? `Stufe ${lv} · ${profile.xp - a} / ${b - a} Punkte${free ? ` · ${free} Talentpunkt${free > 1 ? 'e' : ''} frei` : ''}` : 'Profil – nur mit Spielserver';
   $('pbar').style.width = (profile.ok ? (profile.xp - a) / (b - a) * 100 : 0) + '%';
   $('ptree').innerHTML = TALENTS.map(([name, tiers], bi) => `<div><span class="lbl">${name}</span>${tiers.map(([n, h], ti) => `<button data-b="${bi}" data-t="${ti + 1}" class="${talents[bi] > ti ? 'on' : ''}" ${talents[bi] === ti && free > 0 ? '' : talents[bi] > ti ? '' : 'disabled'} title="${h}"><b>${n}</b><i>${h}</i></button>`).join('')}</div>`).join('');
@@ -1342,13 +1418,21 @@ function drawProfile() {
 function setProfile(p) {
   if (!p || !Number.isFinite(p.xp) || !Array.isArray(p.items)) return;
   profile.xp = p.xp; profile.items = p.items; profile.ok = true;
-  drawProfile();
+  drawProfile(); drawLocker(); applyLook();
 }
 function loadProfile() { fetch(`${RELAY.replace(/^ws/, 'http')}/api/profile?pid=${PID}`).then((r) => (r.ok ? r.json() : null)).then(setProfile).catch(() => drawProfile()); }
 function onXp(m) { // the server paid out for a kill on another human
   const before = levelOf(profile.xp);
   setProfile(m);
   if (levelOf(profile.xp) > before) { announce(`Stufe ${levelOf(profile.xp)} erreicht – ein neuer Talentpunkt wartet im Menü`, true); tone(523, 523, 0.12, 0.3, 'triangle'); tone(784, 784, 0.25, 0.3, 'triangle', 0.12); }
+  const found = m.find >= 100 && cosmeticName(m.find);
+  if (found) { // a skin, a hat or a cape for the locker
+    const what = { skin: 'Neue Figur', hat: 'Neuer Hut', cape: 'Neuer Umhang' }[found[0]];
+    announce(`${what} gefunden: ${found[1]} – anziehen im Menü unter „Spind“`, true);
+    banner('Fundstück', found[1], what + ' · im Spind anziehen');
+    $('tablocker').classList.add('new');
+    tone(659, 659, 0.12, 0.3, 'triangle'); tone(880, 880, 0.12, 0.3, 'triangle', 0.1); tone(1175, 1175, 0.3, 0.3, 'triangle', 0.2);
+  }
   if (m.drop >= 0 && LEGENDS[m.drop]) { announce(`Legendärer Gegenstand gefunden: ${LEGENDS[m.drop][0]}`, true); if (legend < 0) { legend = m.drop; localStorage.setItem('kf-legend', legend); drawProfile(); } }
 }
 // ---- caught cheaters: the server strips their weapons, everybody hears and sees it
@@ -1368,16 +1452,17 @@ function dressClown(f) { // red nose, rainbow wig, a sign and a beam of light ev
   const g = f.mesh && f.mesh.group;
   if (!g || g.userData.clown) return;
   const kit = (g.userData.clown = new THREE.Group());
-  const nose = new THREE.Mesh(clownGeo.nose, new THREE.MeshBasicMaterial({ color: 0xff1030 })); nose.position.set(0, 1.63, -0.27);
+  const hy = f.mesh.fig ? figures.headY : 1.63, hr = f.mesh.fig ? figures.headR : 0.26;
+  const nose = new THREE.Mesh(clownGeo.nose, new THREE.MeshBasicMaterial({ color: 0xff1030 })); nose.position.set(0, hy - 0.05, -hr - 0.03);
   kit.add(nose);
-  [0xff5fa2, 0xffd84a, 0x5ee0d0, 0x7aa8ff, 0xff7a59, 0xb06bff].forEach((c, i) => { const a = i / 6 * Math.PI * 2, h = new THREE.Mesh(clownGeo.hair, new THREE.MeshBasicMaterial({ color: c })); h.position.set(Math.cos(a) * 0.26, 1.92 + (i % 2) * 0.08, Math.sin(a) * 0.26 + 0.04); kit.add(h); });
+  [0xff5fa2, 0xffd84a, 0x5ee0d0, 0x7aa8ff, 0xff7a59, 0xb06bff].forEach((c, i) => { const a = i / 6 * Math.PI * 2, h = new THREE.Mesh(clownGeo.hair, new THREE.MeshBasicMaterial({ color: c })); h.position.set(Math.cos(a) * hr, hy + hr * 1.1 + (i % 2) * 0.08, Math.sin(a) * hr + 0.04); kit.add(h); });
   const sign = new THREE.Sprite((clownSignMat ||= clownSign())); sign.scale.set(4.4, 1.1, 1); sign.position.y = 3.3; sign.renderOrder = 20;
   const beam = new THREE.Mesh(clownGeo.beam, new THREE.MeshBasicMaterial({ color: 0xff3d8b, transparent: true, opacity: 0.35, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false })); beam.position.y = 33; beam.renderOrder = 19;
   kit.add(sign, beam);
   g.add(kit);
 }
 function updateClowns(dt) { // clowns cannot hide: always on the radar, honking, wobbling
-  for (const id of net.clowns || []) { const f = fighterById(id); if (f && !f.clown) { f.clown = true; f.look = null; refreshLooks(); } } // caught before we knew them
+  for (const id of net.clowns || []) { const f = fighterById(id); if (f && !f.clown) { f.clown = true; f.look = f.lookKey = null; refreshLooks(); } } // caught before we knew them
   for (const f of fighters) {
     if (!f.clown || !f.active || f === player) continue;
     dressClown(f);
@@ -1392,7 +1477,7 @@ function setClown(id, why) {
   (net.clowns ||= []).includes(id) || net.clowns.push(id);
   const f = fighterById(id);
   if (!f || f.clown) return;
-  f.clown = true; f.look = null;
+  f.clown = true; f.look = f.lookKey = null;
   refreshLooks();
   if (f !== player) { announce(`🤡 ${f.name} wurde beim Schummeln erwischt${why ? ' (' + why + ')' : ''} – Clown-Jagd bringt doppelte Punkte`, true); honk(); }
 }
@@ -2903,6 +2988,7 @@ function lootFx(m) { // presentation + effects that live on the opener's own mac
   while ($('feed').children.length > 5) $('feed').lastChild.remove();
   if (f !== player) return;
   banner(`Lootbox · ${tier[0]}`, def[0], def[2]);
+  if (profile.ok) fetch(`${RELAY.replace(/^ws/, 'http')}/api/find?pid=${PID}`).then((r) => (r.ok ? r.json() : null)).then((m) => { if (m && m.find >= 100) setTimeout(() => onXp(m), 1800); else if (m) setProfile(m); }).catch(() => {}); // the server rolls whether the box also held a piece of clothing
   if (m.k === 'ammo') { for (let i = 0; i < WEAPONS.length; i++) ammo[i] = WEAPONS[i].mag; nades = 2; special.s = special.f = 1; reloadT = 0; }
   if (m.k === 'speed') buffs.speed = 12;
   if (m.k === 'dmg') buffs.dmg = 12;
@@ -3182,7 +3268,8 @@ function animate(f, dt) {
     addPuff(f.pos.x, f.pos.y + 0.08, f.pos.z, rand(-0.3, 0.3), 0.35, rand(-0.3, 0.3), 0.15, 0.6, 0.5, 0xb8a890, 0.3);
   }
   const swing = Math.sin(f.walkPhase) * 0.7 * Math.min(f.animSpeed / 5, 1);
-  m.legs[0].rotation.x = swing; m.legs[1].rotation.x = -swing;
+  if (m.fig) m.fig.update(dt, f.animSpeed, !f.onGround && !f.grounded);
+  else { m.legs[0].rotation.x = swing; m.legs[1].rotation.x = -swing; }
 }
 
 // ---------------------------------------------------------------- HUD
@@ -3438,6 +3525,7 @@ function resetMatch() { // authority only
   refreshWeaponHud();
 }
 function setState(s) {
+  if (s !== state) showTab('play'); // a new situation: back to the page with the next step
   state = s;
   const playing = s === 'playing', mp = mode !== 'solo';
   $('menu').classList.toggle('hidden', playing);
@@ -3508,7 +3596,7 @@ function endMatch() {
 // ---------------------------------------------------------------- multiplayer (relay server; one browser is the authority, the "host")
 const snapshot = () => ({ t: 'snap', time: r2(timeLeft), tm: tdm() ? 1 : 0, run: running() ? 1 : 0, o: opsOn() ? [ops.wins[0], ops.wins[1]] : undefined, c: conqOn() ? [Math.floor(conq.score[0]), Math.floor(conq.score[1]), ...conq.pts.flatMap((p) => [p.own, r2(p.prog)])] : undefined, v: vehicles.map((v) => [v.id, ...vehState(v), Math.ceil(v.hp), v.alive ? 1 : 0, v.driver ? v.driver.id : '', v.air ? 1 : 0]), l: loot.map((b) => (b.active ? 1 : 0)).join(''),
   f: fighters.filter((f) => f.active).map((f) => [f.id, r2(f.pos.x), r2(f.pos.y), r2(f.pos.z), r2(f.yaw), Math.ceil(f.hp), f.alive ? 1 : 0, f.kills, f.deaths, f.score, f.prot ? 1 : 0, f.team, f.crouch ? 1 : 0, f.item ?? -1, (f.bleed ? 1 : 0) | (f.legHit ? 2 : 0), f.spawnSeq]) });
-const sendRoster = () => { broadcast({ t: 'roster', players: fighters.filter((f) => f.kind !== 'bot').map((f) => [f.id, f.name, f.team]) }); if (state === 'ended') setState('ended'); };
+const sendRoster = () => { broadcast({ t: 'roster', players: fighters.filter((f) => f.kind !== 'bot').map((f) => [f.id, f.name, f.team, f.cos || [0, -1, -1]]) }); if (state === 'ended') setState('ended'); };
 const PROJ_KINDS = ['k', 'g', 's', 'f', 't', 'b', 'r'];
 const okVec = (v) => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
 
@@ -3563,6 +3651,7 @@ function hostOnData(from, m) {
   if (m.t === 'join') {
     if (f) return;
     const nf = addRemote(from, cleanName(m.name));
+    nf.cos = cleanLook(m.l);
     sendTo(from, { t: 'welcome', lobby, votes: voteCount, ended: state === 'ended', seed: mapSeed, size: S, bots: botLevel, mode: gameMode, kind: mapKind, tac: tactical, dead: boxes.map((b, i) => (b.dead ? i : -1)).filter((i) => i >= 0) });
     updateBotCount();
     assignTeams();
@@ -3599,6 +3688,7 @@ function hostOnData(from, m) {
   else if (m.t === 'rules') setRules(!!m.on, f.name);
   else if (m.t === 'kit') { f.item = clamp(m.i | 0, -1, 4); f.tough = !!m.g; }
   else if (m.t === 'band') { f.bleed = f.legHit = false; }
+  else if (m.t === 'look') { f.cos = cleanLook(m.l); refreshLooks(); sendRoster(); }
   else if (m.t === 'start') { if (state === 'ended') startRound(); }
   else if (m.t === 'team') switchTeam(f);
   else if (m.t === 'chat' && typeof m.m === 'string' && performance.now() > (f.chatT || 0)) { f.chatT = performance.now() + 400; const c = { t: 'chat', id: f.id, name: f.name, m: m.m.replace(/[\u0000-\u001f]/g, ' ').slice(0, 120) }; broadcast(c); chatShow(c); }
@@ -3654,7 +3744,7 @@ function clientOnData(m) {
       for (const [id, name] of m.players) if (id !== player.id && !fighterById(id)) { const f = addRemote(id, cleanName(name)); if (net.rosterInit) announce(`${f.name} ist beigetreten`); }
       for (const f of fighters.filter((f) => f.kind === 'remote' && !ids.has(f.id))) { removeRemote(f); announce(`${f.name} hat die Runde verlassen`); }
       net.rosterInit = true;
-      for (const [id, , team] of m.players) { const f = fighterById(id); if (f && (team === 0 || team === 1)) f.team = team; }
+      for (const [id, , team, cos] of m.players) { const f = fighterById(id); if (!f) continue; if (team === 0 || team === 1) f.team = team; if (f !== player) f.cos = cleanLook(cos); }
       refreshLooks();
       if (state === 'ended') setState('ended');
       break;
@@ -3771,7 +3861,7 @@ function onRelay(ws, m, code, create) {
     net.myId = m.you; net.hostId = m.host; net.code = code; net.lastSeen = performance.now();
     player.id = m.you;
     if (m.host === m.you) return startAsHost();
-    const ask = () => { if (net.ws === ws && mode === 'solo') sendHost({ t: 'join', name: myName() }); };
+    const ask = () => { if (net.ws === ws && mode === 'solo') sendHost({ t: 'join', name: myName(), l: wornLook() }); };
     ask();
     clearInterval(net.joinTimer);
     net.joinTimer = setInterval(ask, 2000); // repeated in case the host changes while we are joining
@@ -3913,7 +4003,13 @@ $('lprim').addEventListener('click', (e) => { if (e.target.dataset.w === undefin
 $('lside').addEventListener('click', (e) => { if (e.target.dataset.w === undefined) return; loadout.side = +e.target.dataset.w; localStorage.setItem('kf-side', loadout.side); applyRules(); });
 $('ptree').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b || b.disabled) return; const bi = +b.dataset.b, t = +b.dataset.t; talents[bi] = talents[bi] >= t ? t - 1 : t; localStorage.setItem('kf-talents', JSON.stringify(talents)); drawProfile(); });
 $('pitems').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b || b.disabled) return; legend = legend === +b.dataset.i ? -1 : +b.dataset.i; localStorage.setItem('kf-legend', legend); drawProfile(); });
+drawProfile();
 loadProfile();
+player.cos = wornLook();
+$('tabs').addEventListener('click', (e) => { if (e.target.dataset.t) showTab(e.target.dataset.t); });
+LOOK_KINDS.forEach(([, el], k) => $(el).addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b || b.disabled) return; myLook[k] = +b.dataset.i; localStorage.setItem('kf-look', JSON.stringify(myLook)); drawLocker(); applyLook(); }));
+drawLocker();
+loadFigures().then(() => { refreshLooks(); drawLocker(); }).catch(() => {}); // until then (or without the files) fighters are built from boxes
 $('litem').addEventListener('click', (e) => { if (e.target.dataset.i === undefined) return; loadout.item = +e.target.dataset.i; localStorage.setItem('kf-item', loadout.item); applyRules(); });
 $('teambtn').addEventListener('click', () => { if (mode === 'client') sendHost({ t: 'team' }); else switchTeam(player); });
 $('smode').addEventListener('click', (e) => {
@@ -4143,6 +4239,7 @@ function frame(t) {
     camera.position.set(Math.cos(a) * S * 0.9, S * 0.8, Math.sin(a) * S * 0.9);
     camera.lookAt(0, 2, 0);
   }
+  if (preview && tab === 'locker' && state !== 'playing') preview.frame(dt);
   const pulse = 0.75 + Math.sin(t * 0.005) * 0.25;
   for (const p of pads) p.mesh.material.color.setRGB(0.42 * pulse, 1.0 * pulse, 0.93 * pulse);
   uTime.value = t / 1000;

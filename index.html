@@ -181,18 +181,17 @@
   table.score small { color: var(--dim); font-size: 11px; text-transform: uppercase; letter-spacing: .12em; margin-left: 6px; }
 
   /* ------------------------------------------------------------ menu */
-  #menu { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; overflow: auto; padding: 16px;
+  #menu { position: fixed; inset: 0; display: flex; align-items: flex-start; justify-content: center; overflow: auto; padding: 16px;
     background: linear-gradient(180deg, rgba(13, 11, 28, .35), rgba(13, 11, 28, .88)); }
-  #menu .shell { width: min(720px, 100%); margin: auto; }
+  #menu .shell { width: min(760px, 100%); margin: max(8px, 6vh) auto auto; }
   #menu header { text-align: center; margin-bottom: 16px; }
-  #mtitle { margin: 0; font-family: var(--disp); font-weight: 800; font-style: italic; font-size: clamp(48px, min(10vw, 13vh), 104px); line-height: .9; letter-spacing: .01em;
+  #mtitle { margin: 0; font-family: var(--disp); font-weight: 800; font-style: italic; font-size: clamp(44px, min(9vw, 10vh), 84px); line-height: .9; letter-spacing: .01em;
     background: linear-gradient(100deg, var(--accent) 20%, var(--accent-hi)); -webkit-background-clip: text; background-clip: text; color: transparent;
     filter: drop-shadow(0 6px 22px rgba(255, 122, 89, .28)); padding: 0 .12em; }
   #msub { margin: 8px 0 0; font-family: var(--disp); font-size: 19px; font-weight: 500; letter-spacing: .22em; text-transform: uppercase; color: var(--dim); }
   .card { background: var(--panel); clip-path: var(--cut); padding: 20px 22px; backdrop-filter: blur(10px); }
-  .card + .card, #menuboard { margin-top: 12px; }
+  .card + .card, #menuboard:not(.hidden) ~ #session { margin-top: 12px; }
   .modes .card { margin-top: 0; }
-  #menu.ended .optional { display: none; }
   .card h3 { margin: 0; font-family: var(--disp); font-size: 26px; font-weight: 800; font-style: italic; text-transform: uppercase; letter-spacing: .04em; }
   .card p { margin: 2px 0 14px; font-size: 13px; color: var(--dim); }
   .lbl { font-family: var(--disp); font-size: 13px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: var(--dim); }
@@ -232,8 +231,6 @@
   .seg button:hover { color: #fff; }
   .seg button.on { background: #fff; color: #14112b; }
 
-  #profile summary { cursor: pointer; display: flex; align-items: center; gap: 12px; list-style: none; }
-  #profile summary::-webkit-details-marker { display: none; }
   #pbarw { flex: 1; height: 6px; background: rgba(255, 255, 255, .12); } #pbar { display: block; height: 100%; width: 0; background: var(--mint); }
   .phelp { display: block; margin: 10px 0; text-transform: none; letter-spacing: 0; }
   #ptree { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
@@ -248,14 +245,10 @@
   #clownbar { display: none; position: fixed; left: 0; right: 0; top: 18%; z-index: 30; padding: 10px; text-align: center; pointer-events: none; font-family: var(--disp); font-size: 44px; font-weight: 800; font-style: italic; letter-spacing: .06em; color: #fff; background: repeating-linear-gradient(45deg, #ff3d8b 0 24px, #ffd84a 24px 48px); text-shadow: 0 2px 0 #000, 0 0 12px #000; animation: clownwob .5s ease-in-out infinite alternate; }
   @keyframes clownwob { from { transform: rotate(-1.5deg); } to { transform: rotate(1.5deg); } }
 
-  #session { text-align: center; }
-  #roominfo { margin-bottom: 16px; }
+  #roominfo { flex: 1; min-width: 240px; }
   #roomcode { display: block; font-family: var(--disp); font-size: 64px; font-weight: 800; font-style: italic; line-height: 1; letter-spacing: .14em; color: var(--mint); margin: 2px 0 8px; user-select: text; }
   #copy { font-size: 15px; font-weight: 700; text-transform: uppercase; letter-spacing: .12em; padding: 6px 14px 7px; border: 0; background: rgba(255, 255, 255, .12); color: var(--ink); }
   #copy:hover { background: rgba(255, 255, 255, .2); }
-  #session #play { max-width: 340px; }
-  .sbots { max-width: 340px; margin: 14px auto 0; }
-  .sbots .seg { margin: 4px 0 0; }
   #leave { display: block; margin: 12px auto 0; font-size: 14px; font-weight: 600; text-transform: uppercase; letter-spacing: .14em; background: none; border: 0; color: var(--dim); }
   #leave:hover { color: var(--danger); }
   #status { min-height: 20px; margin: 10px 0 0; text-align: center; font-family: var(--disp); font-size: 17px; font-weight: 600; letter-spacing: .08em; color: var(--mint); }
@@ -269,6 +262,46 @@
   input[type=range] { accent-color: var(--mint); width: 100%; margin: 0; }
   .keys { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 16px; margin-top: 14px; font-family: var(--disp); font-size: 15px; font-weight: 500; letter-spacing: .04em; color: var(--dim); }
   .keys kbd { font: inherit; font-weight: 700; color: var(--ink); background: rgba(255, 255, 255, .14); padding: 0 7px 1px; margin-right: 5px; }
+
+  /* tabs: one topic per page */
+  #tabs { display: flex; gap: 4px; margin-bottom: 12px; }
+  #tabs button { flex: 1; position: relative; font-size: 18px; font-weight: 800; font-style: italic; text-transform: uppercase; letter-spacing: .06em; padding: 9px 4px 10px; border: 0;
+    background: var(--panel); color: var(--dim); clip-path: var(--cut-s); backdrop-filter: blur(10px); }
+  #tabs button:hover { color: #fff; }
+  #tabs button.on { background: #fff; color: #14112b; }
+  #tabs button.new::after { content: "neu"; position: absolute; right: 8px; top: 3px; font-size: 11px; font-style: normal; letter-spacing: .1em; color: var(--gold, #ffd84a); }
+  @media (max-width: 620px) { #tabs { flex-wrap: wrap; } #tabs button { flex: 1 1 30%; font-size: 15px; } }
+  .cardhead { display: block; margin-bottom: 10px; }
+  * + .cardhead { margin-top: 14px; }
+  .rows { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; align-items: center; }
+  .rows .seg { margin: 0; }
+  @media (max-width: 620px) { .rows { grid-template-columns: 1fr; gap: 4px; } .rows .seg { margin-bottom: 8px; flex-wrap: wrap; } }
+  .seg.two button { text-align: left; padding: 6px 12px 7px; }
+  .seg button b, .seg button small { display: block; pointer-events: none; }
+  .seg button small { font-size: 12px; font-weight: 500; letter-spacing: .02em; text-transform: none; opacity: .75; }
+  #lobby > .card, #lobby > .modes, #session > .card + .card { margin-top: 12px; } #lobby > .card:first-child { margin-top: 0; }
+  .sessiontop { display: flex; gap: 22px; align-items: center; justify-content: center; text-align: center; flex-wrap: wrap; }
+  .sessiontop .go { flex: 1; min-width: 240px; max-width: 360px; }
+  #teambtn { display: block; width: 100%; margin-top: 8px; font-size: 15px; font-weight: 700; text-transform: uppercase; letter-spacing: .12em; padding: 6px 14px 7px; border: 0; background: rgba(255, 255, 255, .12); color: var(--ink); }
+  #teambtn.hidden { display: none; }
+  #itemhelp { display: block; margin-top: 4px; text-transform: none; letter-spacing: 0; }
+  .plevel { display: flex; align-items: center; gap: 12px; }
+  .locker { display: grid; grid-template-columns: 250px 1fr; gap: 20px; }
+  .locker .stage { position: relative; background: radial-gradient(ellipse at 50% 70%, rgba(94, 224, 208, .18), transparent 70%); }
+  #lookcv { display: block; width: 100%; height: 360px; }
+  #lookcount { position: absolute; left: 0; right: 0; bottom: 4px; text-align: center; }
+  .looks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin: 4px 0 12px; }
+  .looks button { padding: 6px 8px 7px; border: 0; text-align: left; background: rgba(255, 255, 255, .1); color: var(--ink); }
+  .looks button b { display: block; font-size: 15px; text-transform: uppercase; letter-spacing: .06em; pointer-events: none; }
+  .looks button i { display: block; font-style: normal; font-size: 12px; color: var(--dim); pointer-events: none; }
+  .looks button.on { background: #fff; color: #14112b; } .looks button.on i { color: #4a4766; }
+  .looks button:disabled { opacity: .4; cursor: default; }
+  @media (max-width: 620px) { .locker { grid-template-columns: 1fr; } #lookcv { height: 260px; } }
+  .card.note { margin-top: 12px; font-size: 14px; color: var(--dim); }
+  .keygrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; font-family: var(--disp); font-size: 16px; font-weight: 500; color: var(--dim); }
+  .keygrid div > span:not(.lbl) { display: block; margin-bottom: 6px; }
+  .keygrid kbd { font: inherit; font-weight: 700; color: var(--ink); background: rgba(255, 255, 255, .14); padding: 0 7px 1px; margin-right: 6px; }
+  @media (max-width: 620px) { .keygrid { grid-template-columns: 1fr; } }
 
   .stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 14px; }
   .stats div { background: rgba(255, 255, 255, .07); padding: 8px 6px 9px; text-align: center; clip-path: var(--cut-s); }
@@ -334,66 +367,128 @@
       <p id="msub">Arena-Shooter · Jede Runde eine neue Karte</p>
     </header>
 
-    <div id="menuboard" class="card hidden"></div>
+    <nav id="tabs" role="tablist">
+      <button data-t="play" class="on" role="tab">Spielen</button>
+      <button data-t="locker" id="tablocker" role="tab">Spind</button>
+      <button data-t="profile" id="tabprofile" role="tab">Profil</button>
+      <button data-t="settings" role="tab">Einstellungen</button>
+      <button data-t="keys" role="tab">Steuerung</button>
+    </nav>
 
-    <div id="lobby">
-      <div class="card namerow"><span class="lbl">Spielername</span><input id="name" type="text" maxlength="14" placeholder="Spieler" autocomplete="off" spellcheck="false">
-        <span class="lbl">Bots</span>
-        <div class="seg" id="diff"><button data-d="0">Aus</button><button data-d="0.6">Leicht</button><button data-d="1">Normal</button><button data-d="1.45">Schwer</button></div></div>
-      <div class="card namerow"><span class="lbl">Spielmodus</span><div class="seg" id="mode"><button data-m="ffa">Jeder gegen jeden</button><button data-m="tdm">Team-Deathmatch</button><button data-m="conq">Eroberung</button><button data-m="ops">Einsatz</button></div></div>
-      <div class="card namerow"><span class="lbl">Regeln</span><div class="seg" id="rules"><button data-v="0">Arcade – alle Waffen, Heilung, Loot</button><button data-v="1">Taktik – Ausrüstung wählen, Wunden verbinden</button></div></div>
-      <div class="card namerow"><span class="lbl">Karte</span><div class="seg" id="kind"><button data-k="city">Stadt – Gassen und Häuser</button><button data-k="land">Gelände – Hügel, Panzer, Flugzeuge</button></div></div>
-      <details class="card" id="profile"><summary><span class="lbl" id="psum">Profil</span><span id="pbarw"><span id="pbar"></span></span></summary>
-        <p class="lbl phelp">Punkte gibt es nur für Kills an echten Mitspielern – Bots zählen nicht. Jede Stufe bringt einen Talentpunkt.</p>
-        <div id="ptree"></div>
-        <span class="lbl">Legendäre Gegenstände – einer ist aktiv</span><div id="pitems"></div>
-      </details>
-      <div class="modes">
-        <section class="card mode solo">
-          <h3>Solo</h3>
-          <p class="grow">Du gegen sieben Bots – oder ohne Bots allein zum Üben.</p>
-          <button id="solo" class="big">Solo spielen</button>
-        </section>
-        <section class="card mode multi">
-          <h3>Mit Freunden</h3>
-          <p class="grow">Bis zu acht Spieler. Freie Plätze füllen Bots auf, wenn sie an sind.</p>
-          <button id="host" class="big alt">Raum erstellen</button>
-          <div class="or lbl">oder beitreten</div>
-          <div class="joinrow"><input id="code" type="text" maxlength="4" placeholder="CODE" autocomplete="off" spellcheck="false"><button id="join" class="big ghost">Beitreten</button></div>
-        </section>
+    <!-- ---------------------------------------------------- Spielen: start a game, or the running session -->
+    <div class="tab" data-tab="play">
+      <div id="menuboard" class="card hidden"></div>
+
+      <div id="lobby">
+        <div class="card namerow"><span class="lbl">Spielername</span><input id="name" type="text" maxlength="14" placeholder="Spieler" autocomplete="off" spellcheck="false"></div>
+        <div class="modes">
+          <section class="card mode solo">
+            <h3>Solo</h3>
+            <p class="grow">Du gegen sieben Bots – oder ohne Bots allein zum Üben.</p>
+            <button id="solo" class="big">Solo spielen</button>
+          </section>
+          <section class="card mode multi">
+            <h3>Mit Freunden</h3>
+            <p class="grow">Bis zu acht Spieler. Freie Plätze füllen Bots auf, wenn sie an sind.</p>
+            <button id="host" class="big alt">Raum erstellen</button>
+            <div class="or lbl">oder beitreten</div>
+            <div class="joinrow"><input id="code" type="text" maxlength="4" placeholder="CODE" autocomplete="off" spellcheck="false"><button id="join" class="big ghost">Beitreten</button></div>
+          </section>
+        </div>
+        <div class="card">
+          <span class="lbl cardhead">Spieleinstellungen – für Solo und deinen eigenen Raum</span>
+          <div class="rows">
+            <span class="lbl">Modus</span><div class="seg" id="mode"><button data-m="ffa">Jeder gegen jeden</button><button data-m="tdm">Team-Deathmatch</button><button data-m="conq">Eroberung</button><button data-m="ops">Einsatz</button></div>
+            <span class="lbl">Karte</span><div class="seg two" id="kind"><button data-k="city"><b>Stadt</b><small>Gassen und Häuser</small></button><button data-k="land"><b>Gelände</b><small>Hügel, Panzer, Flugzeuge</small></button></div>
+            <span class="lbl">Regeln</span><div class="seg two" id="rules"><button data-v="0"><b>Arcade</b><small>alle Waffen, Heilung, Loot</small></button><button data-v="1"><b>Taktik</b><small>Ausrüstung wählen, Wunden verbinden</small></button></div>
+            <span class="lbl">Bots</span><div class="seg" id="diff"><button data-d="0">Aus</button><button data-d="0.6">Leicht</button><button data-d="1">Normal</button><button data-d="1.45">Schwer</button></div>
+          </div>
+        </div>
+      </div>
+
+      <div id="session" class="hidden">
+        <div class="card sessiontop">
+          <div id="roominfo" class="hidden"><span class="lbl">Raumcode – an Freunde weitergeben</span><b id="roomcode"></b><button id="copy">Einladungslink kopieren</button></div>
+          <div class="go">
+            <button id="play" class="big">Weiter</button>
+            <button id="teambtn" class="hidden">Team wechseln</button>
+            <button id="leave">Runde verlassen</button>
+          </div>
+        </div>
+        <div class="card hidden" id="loadout">
+          <span class="lbl cardhead">Ausrüstung – gilt ab dem nächsten Einstieg</span>
+          <div class="rows">
+            <span class="lbl">Hauptwaffe</span><div class="seg" id="lprim"><button data-w="0">VK-7</button><button data-w="6">Wespe</button><button data-w="1">Longbow</button><button data-w="2">Brecher</button><button data-w="4">Rakete</button></div>
+            <span class="lbl">Zweitwaffe</span><div class="seg" id="lside"><button data-w="5">P9 Pistole</button><button data-w="7">Donner Revolver</button></div>
+            <span class="lbl">Gegenstand</span><div><div class="seg" id="litem"><button data-i="0">Weste</button><button data-i="1">Laser</button><button data-i="2">Dämpfer</button><button data-i="3">Sohlen</button><button data-i="4">Gurt</button></div><span class="lbl" id="itemhelp"></span></div>
+          </div>
+        </div>
+        <div class="card">
+          <span class="lbl cardhead">Runde – Änderungen gelten für alle im Raum</span>
+          <div class="rows">
+            <span class="lbl" title="Im laufenden Spiel startet ein Wechsel neu">Modus</span><div class="seg" id="smode"><button data-m="ffa">Jeder gegen jeden</button><button data-m="tdm">Team-Deathmatch</button><button data-m="conq">Eroberung</button><button data-m="ops">Einsatz</button></div>
+            <span class="lbl" title="Abstimmung über die Karte der nächsten Runde">Nächste Karte</span><div class="seg" id="skind"><button data-k="city">Stadt</button><button data-k="land">Gelände</button></div>
+            <span class="lbl" title="„Einsatz“ spielt immer taktisch">Regeln</span><div class="seg" id="srules"><button data-v="0">Arcade</button><button data-v="1">Taktik</button></div>
+            <span class="lbl">Bots</span><div class="seg" id="sdiff"><button data-d="0">Aus</button><button data-d="0.6">Leicht</button><button data-d="1">Normal</button><button data-d="1.45">Schwer</button></div>
+          </div>
+        </div>
       </div>
     </div>
 
-    <div id="session" class="card hidden">
-      <div id="roominfo" class="hidden"><span class="lbl">Raumcode – an Freunde weitergeben</span><b id="roomcode"></b><button id="copy">Einladungslink kopieren</button></div>
-      <button id="play" class="big">Weiter</button>
-      <button id="teambtn" class="hidden">Team wechseln</button>
-      <div class="sbots"><span class="lbl">Modus – im laufenden Spiel startet ein Wechsel neu</span><div class="seg" id="smode"><button data-m="ffa">Jeder gegen jeden</button><button data-m="tdm">Team-Deathmatch</button><button data-m="conq">Eroberung</button><button data-m="ops">Einsatz</button></div></div>
-      <div class="sbots"><span class="lbl">Regeln – „Einsatz" spielt immer taktisch</span><div class="seg" id="srules"><button data-v="0">Arcade</button><button data-v="1">Taktik</button></div></div>
-      <div class="sbots hidden" id="loadout"><span class="lbl">Hauptwaffe</span><div class="seg" id="lprim"><button data-w="0">VK-7</button><button data-w="6">Wespe</button><button data-w="1">Longbow</button><button data-w="2">Brecher</button><button data-w="4">Rakete</button></div>
-        <span class="lbl">Zweitwaffe</span><div class="seg" id="lside"><button data-w="5">P9 Pistole</button><button data-w="7">Donner Revolver</button></div>
-        <span class="lbl">Gegenstand</span><div class="seg" id="litem"><button data-i="0">Weste</button><button data-i="1">Laser</button><button data-i="2">Dämpfer</button><button data-i="3">Sohlen</button><button data-i="4">Gurt</button></div><span class="lbl" id="itemhelp"></span></div>
-      <div class="sbots"><span class="lbl">Abstimmung – Karte der nächsten Runde</span><div class="seg" id="skind"><button data-k="city">Stadt</button><button data-k="land">Gelände</button></div></div>
-      <div class="sbots"><span class="lbl">Bots – für alle im Raum</span><div class="seg" id="sdiff"><button data-d="0">Aus</button><button data-d="0.6">Leicht</button><button data-d="1">Normal</button><button data-d="1.45">Schwer</button></div></div>
-      <button id="leave">Runde verlassen</button>
+    <!-- ---------------------------------------------------- Spind: what the others see of you -->
+    <div class="tab hidden" data-tab="locker">
+      <div class="card locker">
+        <div class="stage"><canvas id="lookcv"></canvas><span class="lbl" id="lookcount"></span></div>
+        <div class="lookopts">
+          <span class="lbl">Figur</span><div class="looks" id="lskin"></div>
+          <span class="lbl">Hut</span><div class="looks" id="lhat"></div>
+          <span class="lbl">Umhang</span><div class="looks" id="lcape"></div>
+        </div>
+      </div>
+      <p class="card note">Neue Figuren, Hüte und Umhänge musst du erst finden: selten in Lootboxen, manchmal bei Kills an echten Mitspielern und sicher bei jedem Stufenaufstieg. Was du gefunden hast, bleibt in deinem Profil.</p>
+    </div>
+
+    <!-- ---------------------------------------------------- Profil: level, talents, legendary items -->
+    <div class="tab hidden" data-tab="profile">
+      <div class="card" id="profile">
+        <div class="plevel"><span class="lbl" id="psum">Profil</span><span id="pbarw"><span id="pbar"></span></span></div>
+        <p class="lbl phelp">Punkte gibt es nur für Kills an echten Mitspielern – Bots zählen nicht. Jede Stufe bringt einen Talentpunkt.</p>
+        <span class="lbl cardhead">Talente</span>
+        <div id="ptree"></div>
+        <span class="lbl cardhead">Legendäre Gegenstände – einer ist aktiv</span><div id="pitems"></div>
+      </div>
+    </div>
+
+    <!-- ---------------------------------------------------- Einstellungen -->
+    <div class="tab hidden" data-tab="settings">
+      <div class="card">
+        <span class="lbl cardhead">Steuerung und Ton</span>
+        <div class="settings">
+          <label class="set"><span class="lbl">Maus-Empfindlichkeit <b id="sensv"></b></span><input id="sens" type="range" min="0.3" max="3" step="0.05" value="1"></label>
+          <label class="set"><span class="lbl">Sichtfeld <b id="fovv"></b></span><input id="fov" type="range" min="70" max="110" step="1" value="88"></label>
+          <label class="set"><span class="lbl">Lautstärke <b id="volv"></b></span><input id="vol" type="range" min="0" max="1" step="0.05" value="0.5"></label>
+        </div>
+      </div>
+      <div class="card">
+        <span class="lbl cardhead">Grafik – weniger bringt mehr Bilder pro Sekunde</span>
+        <div class="settings">
+          <div class="set"><span class="lbl">Auflösung</span><div class="seg" id="res"><button data-v="1">100 %</button><button data-v="0.75">75 %</button><button data-v="0.5">50 %</button></div></div>
+          <div class="set"><span class="lbl">Schatten</span><div class="seg" id="shadow"><button data-v="1">An</button><button data-v="0">Aus</button></div></div>
+          <div class="set"><span class="lbl">Grafik-Effekte</span><div class="seg" id="fx"><button data-v="0">Aus</button><button data-v="1">Standard</button><button data-v="2">Mit AO</button></div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ---------------------------------------------------- Steuerung -->
+    <div class="tab hidden" data-tab="keys">
+      <div class="card keygrid">
+        <div><span class="lbl cardhead">Bewegen</span><span><kbd>WASD</kbd>Laufen</span><span><kbd>Leertaste</kbd>Springen – halten: Bunnyhop</span><span><kbd>C</kbd> / <kbd>Shift</kbd>Ducken</span><span><kbd>E</kbd>Ein- und Aussteigen</span></div>
+        <div><span class="lbl cardhead">Kämpfen</span><span><kbd>Maus</kbd>Zielen und Feuern</span><span><kbd>Rechtsklick</kbd>Visier</span><span><kbd>R</kbd>Nachladen</span><span><kbd>1–5</kbd>Waffe wählen</span><span><kbd>G</kbd>Granate</span><span><kbd>Q</kbd>Rauch</span><span><kbd>F</kbd>Blendgranate</span><span><kbd>B</kbd>Verbinden (Taktik)</span></div>
+        <div><span class="lbl cardhead">Sonstiges</span><span><kbd>Tab</kbd>Punktestand</span><span><kbd>Enter</kbd>Chat</span><span><kbd>Esc</kbd>Menü</span></div>
+      </div>
     </div>
 
     <p id="status" role="status"></p>
-
-    <div class="card optional">
-      <div class="settings">
-        <label class="set"><span class="lbl">Maus-Empfindlichkeit <b id="sensv"></b></span><input id="sens" type="range" min="0.3" max="3" step="0.05" value="1"></label>
-        <label class="set"><span class="lbl">Sichtfeld <b id="fovv"></b></span><input id="fov" type="range" min="70" max="110" step="1" value="88"></label>
-        <label class="set"><span class="lbl">Lautstärke <b id="volv"></b></span><input id="vol" type="range" min="0" max="1" step="0.05" value="0.5"></label>
-        <div class="set"><span class="lbl">Auflösung</span><div class="seg" id="res"><button data-v="1">100 %</button><button data-v="0.75">75 %</button><button data-v="0.5">50 %</button></div></div>
-        <div class="set"><span class="lbl">Schatten</span><div class="seg" id="shadow"><button data-v="1">An</button><button data-v="0">Aus</button></div></div>
-        <div class="set"><span class="lbl">Grafik-Effekte</span><div class="seg" id="fx"><button data-v="0">Aus</button><button data-v="1">Standard</button><button data-v="2">Mit AO</button></div></div>
-      </div>
-      <div class="keys">
-        <span><kbd>WASD</kbd>Laufen</span><span><kbd>Leertaste</kbd>Springen</span><span><kbd>C</kbd>Ducken</span><span><kbd>E</kbd>Ein-/Aussteigen</span><span><kbd>Maus</kbd>Zielen &amp; Feuern</span><span><kbd>Rechtsklick</kbd>Visier</span>
-        <span><kbd>R</kbd>Nachladen</span><span><kbd>B</kbd>Verbinden</span><span><kbd>1–5</kbd>Waffe</span><span><kbd>G</kbd>Granate</span><span><kbd>Q</kbd>Rauch</span><span><kbd>F</kbd>Blendgranate</span><span><kbd>Tab</kbd>Punkte</span><span><kbd>Enter</kbd>Chat</span><span><kbd>Esc</kbd>Menü</span>
-      </div>
-    </div>
   </div>
 </div>
 

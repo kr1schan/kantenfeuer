@@ -2,7 +2,7 @@
 
 Ein schneller Arena-Shooter für den Browser, allein gegen Bots oder mit bis zu acht Leuten in einem Raum. Alles läuft im Browser; für den Mehrspieler-Betrieb vermittelt ein kleiner Server auf Cloudflare Workers.
 
-Das Spiel ist ein Originalprojekt: Karten, Texturen und Geräusche werden zur Laufzeit erzeugt, es gibt keine Bild- oder Sounddateien.
+Das Spiel ist ein Originalprojekt: Karten und Geräusche werden zur Laufzeit erzeugt. Die Oberflächen-Texturen stammen von [Poly Haven](https://polyhaven.com), die Figuren aus dem Paket „KayKit Adventurers“ von [Kay Lousberg](https://www.kaylousberg.com) – beides gemeinfrei (CC0).
 
 ## Was drin ist
 
@@ -77,6 +77,8 @@ Im Panzer lenken A und D, die Maus dreht den Turm. Das Flugzeug startet mit geha
 | Datei | Inhalt |
 |---|---|
 | `src/main.js` | das gesamte Spiel: Darstellung, Physik, Bots, Kartengenerator, Netzwerk |
+| `src/figures.js` | Figuren: Modelle laden, Hüte und Umhänge kombinieren, Animation, Vorschau im Spind |
+| `public/tex/`, `public/models/` | Texturen und Figurenmodelle (CC0) |
 | `index.html` | Menü, HUD und Gestaltung |
 | `server/worker.js` | Vermittlungsserver: ein Durable Object pro Raum, leitet Nachrichten weiter und bestimmt den Host |
 | `wrangler.jsonc` | Einstellungen für Cloudflare |
