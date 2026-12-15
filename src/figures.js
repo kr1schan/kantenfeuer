@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // [name, id in the player's profile, source]; the first skin belongs to everybody, the rest has to be found
 export const SKINS = [['Schurke', 100, 'rogue'], ['Kapuzenschurke', 101, 'hooded'], ['Ritter', 102, 'knight'], ['Barbar', 103, 'barbarian'], ['Magier', 104, 'mage']];
@@ -38,41 +39,48 @@ function matFor(src, tint) { // one material per texture and team colour
   return tinted.get(key);
 }
 
-// ---- hats that no model brought along: built around the top of the head (r = head radius)
-const std = (color, extra) => rim(new THREE.MeshStandardMaterial({ color, roughness: 0.7, ...extra }));
-function builtHat(kind, r) {
-  const g = new THREE.Group(), add = (geo, m, y = 0, x = 0, z = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; g.add(o); return o; };
-  if (kind === 'Zylinder') {
-    const felt = std(0x16161c);
-    add(new THREE.CylinderGeometry(r * 1.3, r * 1.3, r * 0.07, 24), felt, 0);
-    add(new THREE.CylinderGeometry(r * 0.82, r * 0.78, r * 1.25, 24), felt, r * 0.65);
-    add(new THREE.CylinderGeometry(r * 0.8, r * 0.8, r * 0.2, 24), std(0xc8323c), r * 0.16);
-  } else if (kind === 'Krone') {
-    const gold = std(0xffc93c, { metalness: 0.85, roughness: 0.3, emissive: 0x4a3000 });
-    add(new THREE.CylinderGeometry(r * 0.78, r * 0.72, r * 0.42, 20, 1, true), gold, r * 0.2).material.side = THREE.DoubleSide;
-    for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; add(new THREE.ConeGeometry(r * 0.16, r * 0.42, 4), gold, r * 0.6, Math.cos(a) * r * 0.72, Math.sin(a) * r * 0.72); add(new THREE.SphereGeometry(r * 0.09, 8, 6), std(i % 2 ? 0xe5334b : 0x3fd4c2, { emissive: i % 2 ? 0x400810 : 0x0a3a34 }), r * 0.84, Math.cos(a) * r * 0.72, Math.sin(a) * r * 0.72); }
-  } else if (kind === 'Cowboyhut') {
-    const leather = std(0x8a5a32);
-    const brim = add(new THREE.CylinderGeometry(r * 1.55, r * 1.45, r * 0.08, 24), leather, 0); brim.scale.z = 0.82;
-    add(new THREE.CylinderGeometry(r * 0.62, r * 0.85, r * 0.78, 20), leather, r * 0.4);
-    add(new THREE.CylinderGeometry(r * 0.87, r * 0.87, r * 0.14, 20), std(0x2a1a10), r * 0.11);
-  } else if (kind === 'Partyhut') {
-    add(new THREE.ConeGeometry(r * 0.62, r * 1.5, 20), std(0xff5fa2, { emissive: 0x3a0a20 }), r * 0.72);
-    add(new THREE.TorusGeometry(r * 0.6, r * 0.07, 8, 20), std(0xffd84a), r * 0.02).rotation.x = Math.PI / 2;
-    add(new THREE.SphereGeometry(r * 0.17, 10, 8), std(0x5ee0d0, { emissive: 0x0a3a34 }), r * 1.5);
-  } else if (kind === 'Heiligenschein') {
-    add(new THREE.TorusGeometry(r * 0.7, r * 0.075, 10, 32), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 1.9, 0.7) }), r * 0.55).rotation.x = Math.PI / 2;
-  }
+// ---- small props are fused into a single mesh each (one draw call), coloured per vertex
+function paint(geo, color) {
+  const g = geo.index ? geo : geo.toNonIndexed(), c = new THREE.Color(color), n = g.getAttribute('position').count, arr = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { arr[i * 3] = c.r; arr[i * 3 + 1] = c.g; arr[i * 3 + 2] = c.b; }
+  g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
   return g;
+}
+const propMat = rim(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, side: THREE.DoubleSide }));
+const glowMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 1.9, 0.7) });
+// hats that no model brought along: built around the top of the head (r = head radius)
+function builtHat(kind, r) {
+  const parts = [], add = (geo, color, y = 0, x = 0, z = 0, flat = false, sz = 1) => { if (flat) geo.rotateX(Math.PI / 2); geo.scale(1, 1, sz); geo.translate(x, y, z); parts.push(paint(geo, color)); };
+  if (kind === 'Zylinder') {
+    add(new THREE.CylinderGeometry(r * 1.3, r * 1.3, r * 0.07, 24), 0x16161c, 0);
+    add(new THREE.CylinderGeometry(r * 0.82, r * 0.78, r * 1.25, 24), 0x16161c, r * 0.65);
+    add(new THREE.CylinderGeometry(r * 0.8, r * 0.8, r * 0.2, 24), 0xc8323c, r * 0.16);
+  } else if (kind === 'Krone') {
+    add(new THREE.CylinderGeometry(r * 0.78, r * 0.72, r * 0.42, 20, 1, true), 0xffc93c, r * 0.2);
+    for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; add(new THREE.ConeGeometry(r * 0.16, r * 0.42, 4), 0xffc93c, r * 0.6, Math.cos(a) * r * 0.72, Math.sin(a) * r * 0.72); add(new THREE.SphereGeometry(r * 0.09, 8, 6), i % 2 ? 0xe5334b : 0x3fd4c2, r * 0.84, Math.cos(a) * r * 0.72, Math.sin(a) * r * 0.72); }
+  } else if (kind === 'Cowboyhut') {
+    add(new THREE.CylinderGeometry(r * 1.55, r * 1.45, r * 0.08, 24), 0x8a5a32, 0, 0, 0, false, 0.82);
+    add(new THREE.CylinderGeometry(r * 0.62, r * 0.85, r * 0.78, 20), 0x8a5a32, r * 0.4);
+    add(new THREE.CylinderGeometry(r * 0.87, r * 0.87, r * 0.14, 20), 0x2a1a10, r * 0.11);
+  } else if (kind === 'Partyhut') {
+    add(new THREE.ConeGeometry(r * 0.62, r * 1.5, 20), 0xff5fa2, r * 0.72);
+    add(new THREE.TorusGeometry(r * 0.6, r * 0.07, 8, 20), 0xffd84a, r * 0.02, 0, 0, true);
+    add(new THREE.SphereGeometry(r * 0.17, 10, 8), 0x5ee0d0, r * 1.5);
+  } else if (kind === 'Heiligenschein') {
+    add(new THREE.TorusGeometry(r * 0.7, r * 0.075, 10, 32), 0xffffff, r * 0.55, 0, 0, true);
+  }
+  const m = new THREE.Mesh(mergeGeometries(parts), kind === 'Heiligenschein' ? glowMat : propMat);
+  m.castShadow = kind !== 'Heiligenschein';
+  return m;
 }
 
 // ---- the weapon everybody carries: follows the right hand, always points where the fighter looks
-const gunMat = new THREE.MeshStandardMaterial({ color: 0x2b2f3a, roughness: 0.45, metalness: 0.6 }), gripMat = new THREE.MeshStandardMaterial({ color: 0x15171c, roughness: 0.8 });
-const gunGeo = [[0.075, 0.12, 0.66, 0, 0.03, -0.2, 0], [0.045, 0.045, 0.34, 0, 0.045, -0.68, 0], [0.06, 0.18, 0.09, 0, -0.1, -0.2, 1], [0.065, 0.11, 0.26, 0, 0.0, 0.24, 1], [0.03, 0.05, 0.2, 0, 0.115, -0.2, 1]]
-  .map(([w, h, d, x, y, z, m]) => { const g = new THREE.BoxGeometry(w, h, d); g.translate(x, y, z); return [g, m ? gripMat : gunMat]; });
+const gunGeo = mergeGeometries([[0.075, 0.12, 0.66, 0, 0.03, -0.2, 0x3a3f4c], [0.045, 0.045, 0.34, 0, 0.045, -0.68, 0x3a3f4c], [0.06, 0.18, 0.09, 0, -0.1, -0.2, 0x15171c], [0.065, 0.11, 0.26, 0, 0.0, 0.24, 0x15171c], [0.03, 0.05, 0.2, 0, 0.115, -0.2, 0x15171c]]
+  .map(([w, h, d, x, y, z, c]) => { const g = new THREE.BoxGeometry(w, h, d); g.translate(x, y, z); return paint(g, c); }));
+const gunMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.5 });
 function makeGun() {
-  const g = new THREE.Group();
-  for (const [geo, m] of gunGeo) { const o = new THREE.Mesh(geo, m); o.castShadow = true; g.add(o); }
+  const g = new THREE.Mesh(gunGeo, gunMat);
+  g.castShadow = true;
   return g;
 }
 
@@ -97,6 +105,18 @@ export function loadFigures() {
         for (const c of f.animations) lib.clips[c.name] = c;
       }
       pieces[src] = { hat: take(f.scene, /_(Hat|Helmet)$/), cape: take(f.scene, /_Cape$/) };
+      const parts = [];
+      f.scene.traverse((o) => { if (o.isSkinnedMesh) parts.push(o); });
+      if (parts.length > 1 && parts.every((o) => o.skeleton === parts[0].skeleton && o.material === parts[0].material)) { // arms, legs, body, head: one draw call instead of six
+        const geo = mergeGeometries(parts.map((o) => o.geometry));
+        if (geo) {
+          const body = new THREE.SkinnedMesh(geo, parts[0].material);
+          body.name = 'Body';
+          parts[0].parent.add(body);
+          body.bind(parts[0].skeleton, parts[0].bindMatrix);
+          for (const o of parts) o.removeFromParent();
+        }
+      }
       lib.skins[i] = f.scene;
     });
     for (const p of Object.values(pieces)) for (const o of [p.hat, p.cape]) if (o) o.material = matFor(o.material, null);
@@ -110,7 +130,7 @@ export function loadFigures() {
   return loading;
 }
 
-const _v = new THREE.Vector3();
+const _v = new THREE.Vector3(), _ax = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
 // pose 'fight': legs follow the movement, arms hold the weapon. pose 'show': stands around (menu)
 export function makeFigure(look, tint = null, pose = 'fight') {
   const [si, hi, ci] = cleanLook(look);
@@ -120,9 +140,12 @@ export function makeFigure(look, tint = null, pose = 'fight') {
   root.add(model);
   const skinned = [];
   model.traverse((o) => { if (o.isMesh) { o.material = matFor(o.material, tint); o.castShadow = true; o.frustumCulled = false; if (o.isSkinnedMesh) skinned.push(o); } });
-  const head = findBone(model, 'head'), chest = findBone(model, 'chest'), hand = findBone(model, 'handslotr');
+  const head = findBone(model, 'head'), chest = findBone(model, 'chest'), spine = findBone(model, 'spine'), hand = findBone(model, 'handslotr');
   if (hi >= 0 && lib.hats[hi] && head) head.add(lib.hats[hi].clone());
   if (ci >= 0 && lib.capes[ci] && chest) chest.add(lib.capes[ci].clone());
+  // the bones only go to the graphics card again when the pose has changed
+  let dirty = true;
+  for (const sk of new Set(skinned.map((o) => o.skeleton))) { const base = sk.update; sk.update = function () { if (dirty) { base.call(this); dirty = false; } }; }
   const mixer = new THREE.AnimationMixer(model), play = (clip, w = 1) => { const a = mixer.clipAction(clip); a.play(); a.setEffectiveWeight(w); return a; };
   let gun = null, act = null, wRun = 0, wAir = 0;
   if (pose === 'fight') {
@@ -130,7 +153,14 @@ export function makeFigure(look, tint = null, pose = 'fight') {
     gun = makeGun();
     root.add(gun);
   } else play(lib.clips.Idle);
-  function update(dt, speed = 0, air = false) {
+  function bend(bone, a) { // tilt a bone about the fighter's left-right axis, whatever its own axes are
+    if (!bone || !a) return;
+    bone.parent.getWorldQuaternion(_q).invert();
+    _ax.set(1, 0, 0).applyQuaternion(root.getWorldQuaternion(_q2)).applyQuaternion(_q).normalize();
+    bone.quaternion.premultiply(_q.setFromAxisAngle(_ax, a));
+  }
+  function update(dt, speed = 0, air = false, pitch = 0) {
+    dirty = true;
     if (act) {
       const k = Math.min(1, dt * 10);
       wRun += (Math.min(1, speed / 2.5) - wRun) * k; wAir += ((air ? 1 : 0) - wAir) * k;
@@ -140,12 +170,16 @@ export function makeFigure(look, tint = null, pose = 'fight') {
     mixer.update(dt);
     if (gun && hand) {
       root.updateMatrixWorld(true);
+      if (pitch) { bend(spine, pitch * 0.45); spine.updateMatrixWorld(true); bend(chest, pitch * 0.4); chest.updateMatrixWorld(true); bend(head, pitch * 0.15); } // the upper body follows the eyes
+      root.updateMatrixWorld(true);
       gun.position.copy(root.worldToLocal(hand.getWorldPosition(_v)));
+      gun.rotation.x = pitch;
     }
   }
+  const muzzle = (v) => (gun ? gun.localToWorld(v.set(0, 0.045, -0.86)) : root.localToWorld(v.set(0, 1.2, -0.6)));
   function dispose() { mixer.stopAllAction(); for (const o of skinned) o.skeleton.dispose(); }
   update(0);
-  return { root, update, dispose, hasHat: hi >= 0 };
+  return { root, update, dispose, muzzle, hasHat: hi >= 0 };
 }
 
 // a small stage of its own for the locker in the menu

@@ -30,6 +30,7 @@ let resScale = clamp(+(localStorage.getItem('kf-res') || 1), 0.5, 1); // render 
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2) * resScale);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.shadowMap.autoUpdate = false; // see frame()
 renderer.autoClear = false;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; // filmic response: soft highlights, richer mid tones
 renderer.toneMappingExposure = 1.25;
@@ -898,7 +899,9 @@ function rayWorld(o, d) {
   }
   return best;
 }
-const _o = new V3(), _d = new V3(), _a = new V3(), _b = new V3();
+const _o = new V3(), _d = new V3(), _a = new V3(), _b = new V3(), _mz = new V3();
+const viewFrustum = new THREE.Frustum(), _sph = new THREE.Sphere(), _pm = new THREE.Matrix4();
+let frameNo = 0;
 function hasLOS(a, b) {
   _o.set(a.pos.x, a.pos.y + EYE, a.pos.z);
   _d.set(b.pos.x - _o.x, b.pos.y + (b.crouch ? 0.7 : 1.1) - _o.y, b.pos.z - _o.z);
@@ -1346,8 +1349,9 @@ function shotFx(m) { // tracer + sound of somebody else's shot
   if (f && !m.q) f.radarT = 2.5; // a silenced shot does not give the shooter away
   _a.fromArray(m.a); _b.fromArray(m.b);
   if (f && f.clown) { confetti(_a); confetti(_b); const sp = spatial(_a.x, _a.z, 80); if (sp.vol > 0.02) honk(); return; }
-  if (m.w === 1) addTracer(_a, _b, 0xbfe8ff, 0.9, 0.035); else addTracer(_a, _b, f && f.kind === 'bot' ? f.color : 0xffe9a8);
-  muzzleLight(_a, false);
+  const from = f && f !== player && f.alive && !f.inVeh && f.mesh && f.mesh.fig && f.mesh.group.visible && f.mesh.fig.root.visible ? f.mesh.fig.muzzle(_mz) : _a; // out of the barrel, not out of the head
+  if (m.w === 1) addTracer(from, _b, 0xbfe8ff, 0.9, 0.035); else addTracer(from, _b, f && f.kind === 'bot' ? f.color : 0xffe9a8);
+  muzzleLight(from, false);
   const sp = spatial(_a.x, _a.z, m.q ? 28 : 80);
   sfxShot(sp.vol * (m.q ? 0.2 : 0.7), m.q ? 1.8 : 1.15, sp.pan);
   _d.copy(_b).sub(_a); // leave a bullet hole where the shot ended on a wall
@@ -2461,6 +2465,15 @@ function vbox(parent, w, h, d, x, y, z, color) {
   parent.add(m);
   return m;
 }
+const vehMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
+function fuse(parent, keep = null) { // all boxes hanging directly on this part become one mesh
+  const list = parent.children.filter((c) => c.isMesh && c !== keep && c.geometry === unitBox);
+  if (list.length < 2) return;
+  const m = new THREE.Mesh(mergeGeometries(list.map((c) => colourBox(c.scale.x, c.scale.y, c.scale.z, c.position.x, c.position.y, c.position.z, c.material.color))), vehMat);
+  m.castShadow = true;
+  for (const c of list) parent.remove(c);
+  parent.add(m);
+}
 function makeVehicle(def, i) {
   const g = new THREE.Group();
   g.rotation.order = 'YXZ';
@@ -2479,6 +2492,7 @@ function makeVehicle(def, i) {
     vbox(g, 0.2, 0.7, 0.2, -1.2, 0.35, -0.6, dark); vbox(g, 0.2, 0.7, 0.2, 1.2, 0.35, -0.6, dark);
     v.prop = vbox(g, 2.3, 0.14, 0.1, 0, 1.2, -2.9, dark);
   }
+  fuse(g, v.prop); if (v.turret) { fuse(v.turret); fuse(v.gun); }
   vGroup.add(g);
   resetVehicle(v);
   return v;
@@ -2671,7 +2685,7 @@ function updateDrive(dt) {
     }
     if ((input.ads || keys.Space) && v.bombCd <= 0) { // bomb
       v.bombCd = 2.2;
-      launch('b', new V3(v.pos.x, v.pos.y + 0.3, v.pos.z), dir.clone().multiplyScalar(v.speed));
+      launch('b', new V3(v.pos.x, v.pos.y - 0.6, v.pos.z), dir.clone().multiplyScalar(v.speed * 0.22).setY(-16)); // bombs drop: they keep only a little of the plane's speed
       tone(900, 500, 0.12, 0.2, 'triangle');
     }
   }
@@ -2946,13 +2960,14 @@ scene.add(lootGroup);
 const lootGeo = { box: new THREE.BoxGeometry(0.8, 0.8, 0.8), trim: new THREE.BoxGeometry(0.87, 0.1, 0.87), ring: new THREE.RingGeometry(0.72, 0.95, 36) };
 const lootMats = [new THREE.Color(1.8, 1.3, 0.5), new THREE.Color(1.5, 0.6, 1.8)].map((c) => ({ trim: new THREE.MeshBasicMaterial({ color: c }),
   ring: new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false }) }));
+const lootBoxGeo = lootMats.map((m) => mergeGeometries([colourBox(0.8, 0.8, 0.8, 0, 0, 0, 0x1e2136), colourBox(0.87, 0.1, 0.87, 0, -0.27, 0, m.trim.color), colourBox(0.87, 0.1, 0.87, 0, 0.27, 0, m.trim.color)]));
+const lootBoxMat = new THREE.MeshBasicMaterial({ vertexColors: true });
 function setupLoot() {
   lootGroup.clear();
   loot.length = 0;
   for (const s of lootSpots) {
     const m = lootMats[s.rich ? 1 : 0], g = new THREE.Group();
-    g.add(new THREE.Mesh(lootGeo.box, mat(0x1e2136)));
-    for (const y of [-0.27, 0.27]) { const t = new THREE.Mesh(lootGeo.trim, m.trim); t.position.y = y; g.add(t); }
+    g.add(new THREE.Mesh(lootBoxGeo[s.rich ? 1 : 0], lootBoxMat)); // crate and glowing trims in one piece
     const ring = new THREE.Mesh(lootGeo.ring, m.ring);
     ring.rotation.x = -Math.PI / 2; ring.position.set(s.x, s.y + 0.05, s.z);
     lootGroup.add(g, ring);
@@ -3268,7 +3283,15 @@ function animate(f, dt) {
     addPuff(f.pos.x, f.pos.y + 0.08, f.pos.z, rand(-0.3, 0.3), 0.35, rand(-0.3, 0.3), 0.15, 0.6, 0.5, 0xb8a890, 0.3);
   }
   const swing = Math.sin(f.walkPhase) * 0.7 * Math.min(f.animSpeed / 5, 1);
-  if (m.fig) m.fig.update(dt, f.animSpeed, !f.onGround && !f.grounded);
+  if (m.fig) {
+    if (f.kind === 'bot' && authority()) { const t = f.target; f.pitch = t && t.alive ? Math.atan2(t.pos.y - f.pos.y, Math.hypot(t.pos.x - f.pos.x, t.pos.z - f.pos.z) || 1) : 0; }
+    f.lookUp = lerp(f.lookUp || 0, f.pitch || 0, Math.min(1, dt * 12));
+    const seen = viewFrustum.intersectsSphere(_sph.set(_o.set(f.pos.x, f.pos.y + 1, f.pos.z), 6)); // generous, so shadows falling into view stay
+    m.fig.root.visible = seen;
+    f.animAcc = (f.animAcc || 0) + dt;
+    if (seen && (camera.position.distanceToSquared(f.pos) < 900 || (frameNo + fighters.indexOf(f)) % 2 === 0)) { m.fig.update(f.animAcc, f.animSpeed, !f.onGround && !f.grounded, f.lookUp); f.animAcc = 0; }
+    else if (f.animAcc > 0.25) f.animAcc = 0.25;
+  }
   else { m.legs[0].rotation.x = swing; m.legs[1].rotation.x = -swing; }
 }
 
@@ -3595,7 +3618,7 @@ function endMatch() {
 
 // ---------------------------------------------------------------- multiplayer (relay server; one browser is the authority, the "host")
 const snapshot = () => ({ t: 'snap', time: r2(timeLeft), tm: tdm() ? 1 : 0, run: running() ? 1 : 0, o: opsOn() ? [ops.wins[0], ops.wins[1]] : undefined, c: conqOn() ? [Math.floor(conq.score[0]), Math.floor(conq.score[1]), ...conq.pts.flatMap((p) => [p.own, r2(p.prog)])] : undefined, v: vehicles.map((v) => [v.id, ...vehState(v), Math.ceil(v.hp), v.alive ? 1 : 0, v.driver ? v.driver.id : '', v.air ? 1 : 0]), l: loot.map((b) => (b.active ? 1 : 0)).join(''),
-  f: fighters.filter((f) => f.active).map((f) => [f.id, r2(f.pos.x), r2(f.pos.y), r2(f.pos.z), r2(f.yaw), Math.ceil(f.hp), f.alive ? 1 : 0, f.kills, f.deaths, f.score, f.prot ? 1 : 0, f.team, f.crouch ? 1 : 0, f.item ?? -1, (f.bleed ? 1 : 0) | (f.legHit ? 2 : 0), f.spawnSeq]) });
+  f: fighters.filter((f) => f.active).map((f) => [f.id, r2(f.pos.x), r2(f.pos.y), r2(f.pos.z), r2(f.yaw), Math.ceil(f.hp), f.alive ? 1 : 0, f.kills, f.deaths, f.score, f.prot ? 1 : 0, f.team, f.crouch ? 1 : 0, f.item ?? -1, (f.bleed ? 1 : 0) | (f.legHit ? 2 : 0), f.spawnSeq, r2(f === player ? pitch : f.pitch || 0)]) });
 const sendRoster = () => { broadcast({ t: 'roster', players: fighters.filter((f) => f.kind !== 'bot').map((f) => [f.id, f.name, f.team, f.cos || [0, -1, -1]]) }); if (state === 'ended') setState('ended'); };
 const PROJ_KINDS = ['k', 'g', 's', 'f', 't', 'b', 'r'];
 const okVec = (v) => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
@@ -3666,7 +3689,7 @@ function hostOnData(from, m) {
   if (m.t === 'hit' || m.t === 'shot' || m.t === 'proj' || m.t === 'bhit') f.protectUntil = 0; // attacking ends spawn protection
   if (m.t === 's') {
     if (f.spawnSeq < 0) f.spawnSeq = m.q; // first update after a host change
-    if (m.q === f.spawnSeq && Array.isArray(m.p) && (m.p.length === 4 || m.p.length === 5) && m.p.every(Number.isFinite)) { setNetTarget(f, m.p[0], m.p[1], m.p[2], m.p[3]); f.crouch = !!m.p[4]; }
+    if (m.q === f.spawnSeq && Array.isArray(m.p) && m.p.length >= 4 && m.p.length <= 6 && m.p.every(Number.isFinite)) { setNetTarget(f, m.p[0], m.p[1], m.p[2], m.p[3]); f.crouch = !!m.p[4]; f.pitch = clamp(m.p[5] || 0, -1.5, 1.5); }
     if (f.inVeh && Array.isArray(m.v) && m.v.length === 9 && m.v.every(Number.isFinite)) { f.inVeh.net = m.v; f.inVeh.air = !!m.v[8]; }
   } else if (m.t === 'hit') {
     const v = fighterById(m.v);
@@ -3770,12 +3793,12 @@ function clientOnData(m) {
       }
       const seen = new Set();
       let looks = false;
-      for (const [id, x, y, z, yaw, hp, alive, kills, deaths, score, prot, team, crouch, item, fl] of m.f) {
+      for (const [id, x, y, z, yaw, hp, alive, kills, deaths, score, prot, team, crouch, item, fl, , look] of m.f) {
         const f = fighterById(id);
         if (!f) continue;
         seen.add(id);
         if (f.team !== team && (team === 0 || team === 1)) { f.team = team; looks = true; }
-        if (f !== player) { f.crouch = !!crouch; f.item = item; } else if (performance.now() > flagGrace) { player.bleed = !!(fl & 1); player.legHit = !!(fl & 2); }
+        if (f !== player) { f.crouch = !!crouch; f.item = item; f.pitch = clamp(+look || 0, -1.5, 1.5); } else if (performance.now() > flagGrace) { player.bleed = !!(fl & 1); player.legHit = !!(fl & 2); }
         f.active = true; f.hp = hp; f.kills = kills; f.deaths = deaths; f.score = score; f.prot = !!prot && !(f === player && protGone);
         if (f === player) continue;
         if (alive && !f.alive) f.net.has = false; // respawned: snap to the new position
@@ -4093,13 +4116,15 @@ const lensPass = new ShaderPass({
       vec2 off = c * (0.0025 + uHit * 0.035) * r2 * 4.0;
       float blur = uSpeed * 0.05 * smoothstep(0.04, 0.4, r2);
       vec3 col = vec3(0.0);
-      for (int i = 0; i < 6; i++) {
-        vec2 uv = base - c * blur * float(i) / 5.0;
-        col.r += texture2D(tDiffuse, uv - off).r;
-        col.g += texture2D(tDiffuse, uv).g;
-        col.b += texture2D(tDiffuse, uv + off).b;
-      }
-      col /= 6.0;
+      if (uSpeed > 0.01) { // speed blur: only while sprinting
+        for (int i = 0; i < 6; i++) {
+          vec2 uv = base - c * blur * float(i) / 5.0;
+          col.r += texture2D(tDiffuse, uv - off).r;
+          col.g += texture2D(tDiffuse, uv).g;
+          col.b += texture2D(tDiffuse, uv + off).b;
+        }
+        col /= 6.0;
+      } else col = vec3(texture2D(tDiffuse, base - off).r, texture2D(tDiffuse, base).g, texture2D(tDiffuse, base + off).b);
       float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
       col = mix(col, vec3(l) * vec3(1.1, 0.85, 0.85), uDead * 0.85);
       col = mix(col, col * vec3(1.15, 0.8, 0.8), uLow * 0.5);
@@ -4136,7 +4161,10 @@ composer.addPass(vmPass);
 composer.addPass(bloomPass);
 composer.addPass(lensPass);
 composer.addPass(new OutputPass());
-function resizeFx() { composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(innerWidth, innerHeight); }
+function resizeFx() {
+  composer.renderTarget1.samples = composer.renderTarget2.samples = renderer.getPixelRatio() >= 1.5 ? 2 : 4; // dense screens need less smoothing of edges
+  composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(innerWidth, innerHeight);
+}
 addEventListener('resize', resizeFx);
 resizeFx();
 let speedFx = 0;
@@ -4204,7 +4232,7 @@ function update(dt) {
   eyeH = lerp(eyeH, player.crouch ? EYEC : EYE, 1 - Math.exp(-14 * dt));
   camera.position.set(viewPos.x, viewPos.y + eyeH - camDip - deathK * Math.min(1.05, eyeH - 0.4), viewPos.z);
   const watch = spectated();
-  if (watch) { camera.position.set(watch.pos.x, watch.pos.y + (watch.crouch ? EYEC : EYE), watch.pos.z); camera.rotation.set(0, watch.yaw, 0); }
+  if (watch) { camera.position.set(watch.pos.x, watch.pos.y + (watch.crouch ? EYEC : EYE), watch.pos.z); camera.rotation.set(watch.pitch || 0, watch.yaw, 0); }
   else camera.rotation.z = 0;
   if (driving) { // chase camera behind the vehicle, looking where the mouse points
     const back = driving.kind === 'tank' ? 9.5 : 14, cp = Math.cos(pitch), v = driving.pos;
@@ -4223,7 +4251,7 @@ function update(dt) {
   if (mode !== 'solo' && net.tick >= 0.066) {
     net.tick = 0;
     if (mode === 'host') broadcast(snapshot());
-    else if (player.alive) sendHost({ t: 's', q: player.spawnSeq, p: [r2(player.pos.x), r2(player.pos.y), r2(player.pos.z), r2(player.yaw), player.crouch ? 1 : 0], v: driving ? [...vehState(driving), driving.air ? 1 : 0] : undefined });
+    else if (player.alive) sendHost({ t: 's', q: player.spawnSeq, p: [r2(player.pos.x), r2(player.pos.y), r2(player.pos.z), r2(player.yaw), player.crouch ? 1 : 0, r2(pitch)], v: driving ? [...vehState(driving), driving.air ? 1 : 0] : undefined });
   }
   if (authority()) updateOps(dt);
   if (authority() && !opsOn() && (timeLeft <= 0 || (conqOn() && Math.max(conq.score[0], conq.score[1]) >= conq.goal))) endMatch();
@@ -4231,8 +4259,13 @@ function update(dt) {
 
 let last = performance.now();
 function frame(t) {
+  requestAnimationFrame(frame);
+  frameNo++;
+  if (state !== 'playing' && frameNo % 2) return; // behind the menu half the frame rate is plenty
   const dt = Math.min((t - last) / 1000, 1 / 30);
   last = t;
+  camera.updateMatrixWorld();
+  viewFrustum.setFromProjectionMatrix(_pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
   if (running()) update(dt);
   else if (state === 'menu') {
     const a = t * 0.00008;
@@ -4244,7 +4277,10 @@ function frame(t) {
   for (const p of pads) p.mesh.material.color.setRGB(0.42 * pulse, 1.0 * pulse, 0.93 * pulse);
   uTime.value = t / 1000;
   skyDome.position.copy(camera.position);
-  sun.target.position.copy(camera.position); sun.position.set(camera.position.x + 34, camera.position.y + 48, camera.position.z + 20);
+  if (state !== 'playing' || frameNo % 2 === 0) { // the shadow map is redrawn every other frame; the light only moves when it is
+    sun.target.position.copy(camera.position); sun.position.set(camera.position.x + 34, camera.position.y + 48, camera.position.z + 20);
+    renderer.shadowMap.needsUpdate = true;
+  }
   if (fxLevel > 0) {
     const inGame = state !== 'menu';
     const sp = Math.hypot(player.vel.x, player.vel.z);
@@ -4266,7 +4302,6 @@ function frame(t) {
     renderer.render(scene, camera);
     if (state !== 'menu') { renderer.clearDepth(); renderer.render(vmScene, vmCamera); }
   }
-  requestAnimationFrame(frame);
 }
 // a hidden tab gets no animation frames; keep the host's simulation alive for the other players
 try {
@@ -4286,7 +4321,7 @@ buildMap(newSeed());
 for (const b of bots) { spawn(b); animate(b, 0); }
 refreshWeaponHud();
 if (DEBUG) {
-  window.game = { profile, ammo, get charge() { return charge; }, ops, loadout, mags, get tac() { return tac(); }, get slots() { return slots; }, get cur() { return cur; }, setRules, conq, startRound, switchTeam, chatSend, castVote, get lobby() { return lobby; }, vehicles, useVehicle, get driving() { return driving; }, groundH, get mapKind() { return mapKind; }, setKind, get weather() { return COL.weather; }, smokes, special, throwSpecial, glowDefs, get blindT() { return blindT; }, get gameMode() { return gameMode; }, teamScore, aoPass, renderer, THREE, loot, boxes, isFree: (x, z) => !blocked[cellOf(z) * N + cellOf(x)], get info() { return renderer.info; }, get S() { return S; }, get attempts() { return mapAttempts; }, get botLevel() { return botLevel; }, get spawns() { return SPAWNS; }, get mapName() { return mapName; }, get mapSeed() { return mapSeed; }, get boxCount() { return boxes.length; }, player, bots, fighters, net, keys, input, sendTo, sendHost, projs, throwNade, selectWeapon, hurtFx, set pitch(v) { pitch = v; }, hostRoom, joinRoom, startSolo, leaveSession, update, setState,
+  window.game = { get info() { return renderer.info; }, scene, profile, ammo, get charge() { return charge; }, ops, loadout, mags, get tac() { return tac(); }, get slots() { return slots; }, get cur() { return cur; }, setRules, conq, startRound, switchTeam, chatSend, castVote, get lobby() { return lobby; }, vehicles, useVehicle, get driving() { return driving; }, groundH, get mapKind() { return mapKind; }, setKind, get weather() { return COL.weather; }, smokes, special, throwSpecial, glowDefs, get blindT() { return blindT; }, get gameMode() { return gameMode; }, teamScore, aoPass, renderer, THREE, loot, boxes, isFree: (x, z) => !blocked[cellOf(z) * N + cellOf(x)], get info() { return renderer.info; }, get S() { return S; }, get attempts() { return mapAttempts; }, get botLevel() { return botLevel; }, get spawns() { return SPAWNS; }, get mapName() { return mapName; }, get mapSeed() { return mapSeed; }, get boxCount() { return boxes.length; }, player, bots, fighters, net, keys, input, sendTo, sendHost, projs, throwNade, selectWeapon, hurtFx, set pitch(v) { pitch = v; }, hostRoom, joinRoom, startSolo, leaveSession, update, setState,
     get state() { return state; }, get mode() { return mode; }, get timeLeft() { return timeLeft; }, set timeLeft(v) { timeLeft = v; } };
   if (location.search.includes('debug=auto')) {
     startSolo();

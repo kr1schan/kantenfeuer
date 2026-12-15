@@ -76,7 +76,7 @@ Die Waffen in der Hand sind aus vielen Quadern und Zylindern gebaut (Lauf, Schie
 ## Fahrzeuge (nur Gelände, je Basis zwei Panzer und ein Flugzeug, E zum Ein- und Aussteigen)
 
 - **Panzer:** W/S fahren, A/D lenken, Maus dreht den Turm, Kanone mit 2,8 s Nachladezeit, fährt durch zerstörbare Wände, überrollt Gegner. Immun gegen Kugeln; nur Sprengwirkung (Granaten, Raketen, Panzergranaten, Bomben) schadet.
-- **Flugzeug:** W zum Starten, danach folgt es der Blickrichtung, W/S regeln das Tempo, Maschinengewehr und Bomben, Bodenwarnung, flache langsame Landung möglich.
+- **Flugzeug:** W zum Starten, danach folgt es der Blickrichtung, W/S regeln das Tempo, Maschinengewehr und Bomben (fallen fast senkrecht, nehmen nur gut ein Fünftel des Flugtempos mit), Bodenwarnung, flache langsame Landung möglich.
 - Fahrzeuge sind feste Hindernisse; man kann darauf stehen, und sie blockieren sich gegenseitig.
 - Wer im Fahrzeug sitzt, wird nicht direkt getroffen und stirbt mit, wenn es zerstört wird. Zerstörte Fahrzeuge kehren nach 22 s zur Basis zurück, verlassene nach 40 s.
 
@@ -101,11 +101,13 @@ Die Waffen in der Hand sind aus vielen Quadern und Zylindern gebaut (Lauf, Schie
 
 ## Grafik
 
-Stil: bewusst kantig, alles aus Quadern, aber mit ordentlichem Licht. Filmische Tonwertkurve; der Himmel wird als Umgebungslicht und Spiegelung für alle Oberflächen verwendet. Oberflächen bekommen ihr Relief aus der Normal-Map, Rauheit und dunkle Fugen aus der dritten Textur und einen Schatten am Fuß jeder Wand; die Texturen werden im Weltraum aufgelegt, damit sie sich nie verzerren; bei Regen ist der Boden nass und glänzt. Himmel mit ziehenden Wolken, Sonne und Sternen. Figuren: die animierten Modelle (Beine laufen, stehen oder springen je nach Bewegung, die Arme halten die Waffe im Anschlag; die Waffe folgt der rechten Hand und zeigt immer in Blickrichtung). Die eigene Waffe mit Händen und Ärmeln, Metall reflektiert den Himmel.
+Stil: bewusst kantig, alles aus Quadern, aber mit ordentlichem Licht. Filmische Tonwertkurve; der Himmel wird als Umgebungslicht und Spiegelung für alle Oberflächen verwendet. Oberflächen bekommen ihr Relief aus der Normal-Map, Rauheit und dunkle Fugen aus der dritten Textur und einen Schatten am Fuß jeder Wand; die Texturen werden im Weltraum aufgelegt, damit sie sich nie verzerren; bei Regen ist der Boden nass und glänzt. Himmel mit ziehenden Wolken, Sonne und Sternen. Figuren: die animierten Modelle (Beine laufen, stehen oder springen je nach Bewegung, die Arme halten die Waffe im Anschlag; die Waffe folgt der rechten Hand und zeigt immer in Blickrichtung). Der Blick nach oben und unten wird mit übertragen: Oberkörper, Kopf und Waffe neigen sich mit, Bots schauen auf ihr Ziel. Schussspuren und Mündungsfeuer anderer Kämpfer beginnen an der Laufmündung ihrer Figur, nicht am Kopf. Die eigene Waffe mit Händen und Ärmeln, Metall reflektiert den Himmel.
 
 Effekte: Bloom, Farbsäume und Rotstich bei Treffern, Entsättigung im Tod, Druckwelle bei Explosionen, Lichtstrahlen von der Sonne, Sternenhimmel, Kantenlicht auf Figuren, Einschusslöcher und Brandflecken, Patronenhülsen, Mündungsfeuer mit Lichtschein, Trümmer und Staub bei Zerstörung, Wetter (nicht unter Dächern), Bodennebel, Laternen und beleuchtete Fenster, Auflösen der Figuren in Würfel beim Tod, Treffer-Aufblitzen, Pfützen auf Regenkarten. Keine Bewegungs- und keine Tiefenunschärfe.
 
 Gleichartige Blöcke als Instanzen zeichnen, damit die Zahl der Zeichenaufrufe trotz mehrerer hundert Bauteile niedrig bleibt.
+
+Sparsamkeit: möglichst wenige Zeichenaufrufe. Jede Figur besteht aus einem Skelett-Netz plus je einem Netz für Waffe, Hut und Umhang; Lootboxen und die festen Teile der Fahrzeuge sind je ein Netz mit Farben pro Eckpunkt. Figuren außerhalb des Blickfelds werden weder animiert noch gezeichnet, weiter als 30 m entfernte nur jedes zweite Bild bewegt; die Knochen gehen nur nach einer neuen Pose an die Grafikkarte. Die Schattenkarte wird jedes zweite Bild erneuert. Hinter dem Menü läuft das Bild mit halber Rate. Das Schlussfilter liest ohne Tempo-Unschärfe nur drei statt 18 Bildpunkte; auf dichten Bildschirmen (ab 1,5-facher Pixeldichte) genügt zweifache statt vierfacher Kantenglättung.
 
 ## Vorgehen
 
