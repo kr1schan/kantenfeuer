@@ -30,6 +30,7 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 let resScale = clamp(+(localStorage.getItem('kf-res') || 1), 0.5, 1); // render resolution; lower = faster on weak graphics chips
 // picture style: "retro" draws the game 480 lines high and scales it up with hard pixels, as in the late nineties
 let retro = localStorage.getItem('kf-retro') !== '0';
+let fpsCap = +(localStorage.getItem('kf-fps') ?? 60); // 0 = as fast as the screen
 const pxRatio = () => (retro ? Math.min(480 / innerHeight, Math.min(devicePixelRatio, 2)) : Math.min(devicePixelRatio, 2)) * resScale;
 renderer.setPixelRatio(pxRatio());
 renderer.shadowMap.enabled = true;
@@ -4250,6 +4251,7 @@ $('style').addEventListener('click', (e) => {
   retro = e.target.dataset.v === '1'; localStorage.setItem('kf-retro', retro ? '1' : '0'); applyStyle();
 });
 function markGfx() {
+  for (const b of $('fps').children) b.classList.toggle('on', +b.dataset.v === fpsCap);
   for (const b of $('res').children) b.classList.toggle('on', +b.dataset.v === resScale);
   for (const b of $('shadow').children) b.classList.toggle('on', (b.dataset.v === '1') === sun.castShadow);
 }
@@ -4257,6 +4259,10 @@ $('res').addEventListener('click', (e) => {
   if (!e.target.dataset.v) return;
   resScale = +e.target.dataset.v; localStorage.setItem('kf-res', resScale);
   resize(); resizeFx(); markGfx();
+});
+$('fps').addEventListener('click', (e) => {
+  if (!e.target.dataset.v) return;
+  fpsCap = +e.target.dataset.v; localStorage.setItem('kf-fps', fpsCap); markGfx();
 });
 $('shadow').addEventListener('click', (e) => {
   if (!e.target.dataset.v) return;
@@ -4338,11 +4344,15 @@ function update(dt) {
   if (authority() && !opsOn() && (timeLeft <= 0 || (conqOn() && Math.max(conq.score[0], conq.score[1]) >= conq.goal))) endMatch();
 }
 
-let last = performance.now();
+let last = performance.now(), nextFrame = 0;
 function frame(t) {
   requestAnimationFrame(frame);
+  const gap = state !== 'playing' ? 1000 / 30 : fpsCap ? 1000 / fpsCap : 0; // behind the menu 30 pictures a second are plenty
+  if (gap) { // fast screens (120 Hz and more) would otherwise make the machine work twice as hard
+    if (t < nextFrame - 1) return;
+    nextFrame = Math.max(nextFrame + gap, t - gap);
+  }
   frameNo++;
-  if (state !== 'playing' && frameNo % 2) return; // behind the menu half the frame rate is plenty
   const dt = Math.min((t - last) / 1000, 1 / 30);
   last = t;
   camera.updateMatrixWorld();
