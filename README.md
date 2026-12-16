@@ -2,7 +2,7 @@
 
 A fast arena shooter for the browser: alone against bots, through a story campaign (solo or co-op), or with up to eight people in one room. Everything runs in the browser; for multiplayer a small server on Cloudflare Workers relays the traffic.
 
-The game is an original project: the random maps and all sounds are generated at runtime. The surface textures come from [Poly Haven](https://polyhaven.com), the characters from the "KayKit Adventurers" pack by [Kay Lousberg](https://www.kaylousberg.com) – both public domain (CC0). The in-game interface is in German.
+The game is an original project: maps, characters, monsters, weapons and all sounds are made by code at runtime, everything out of boxes. Only the surface textures are files; they come from [Poly Haven](https://polyhaven.com) and are public domain (CC0). The in-game interface is in German.
 
 ## Screenshots
 
@@ -30,11 +30,13 @@ The game is an original project: the random maps and all sounds are generated at
 - **Two rule sets:**
   - **Arcade:** all weapons, healing, loot boxes, jump pads.
   - **Taktik:** choose a loadout, bandage wounds, limited magazines.
-- **Weapons:** assault rifle, sniper rifle, shotgun, throwing knife, rocket launcher, pistol, submachine gun, a chargeable revolver, plus frag, smoke and flash grenades. Rocket jumps work.
+- **Weapons with a wink:** the arcade arsenal is made of toys with a bang – the Tackermat 3000 (a stapler on full auto), the Blubber (soap bubbles that burst with a thump), the Popcorn-Flinte (blows monsters off their feet), the Flummi-Werfer (rubber balls that bounce, then explode), the Zitteraal (hold to charge a lightning bolt), the Rumms rocket launcher and a throwing knife; plus frag, smoke and flash grenades. Rocket jumps work, and explosions send bots flying. The Taktik rules keep a sober set of rifles and pistols.
 - **Destructible world:** walls, roofs and walkways break and collapse.
+- **Monsters:** the bots are angular monsters (Klotzkopf, Knochenkante, Schleimwürfel, Hornbrocken), not copies of the players. Hit zones are exactly the boxes you see – head, body, legs.
 - **Bots** in three strengths. They plan routes down the middle of alleys, follow gunfire, look for an enemy where they last saw them, retreat when badly hurt, fetch loot, capture points and fight tanks with rockets.
 - **Multiplayer:** room code or invitation link, lobby, team choice, map vote, text chat. When the host leaves, another player takes over automatically.
-- **Profile and locker:** levels, a talent tree with three branches, seven legendary items, and characters, hats and capes that have to be found first.
+- **Profile and locker:** levels, a talent tree with three branches, seven legendary items, and angular characters, hats and capes that have to be found first.
+- **Your own keys:** every action can be rebound on the "Steuerung" page.
 - **Look:** a 90s retro style (480 lines, hard pixels, dithering) by default, switchable to "Modern". An announcer calls out multi-kills and killing sprees.
 
 ## Run it locally
@@ -78,7 +80,7 @@ The address is printed at the end of the output. After changes, `npm run deploy`
 | Mouse, left click | Aim, fire |
 | Right click | Sights; with the knife: throw |
 | R | Reload |
-| 1–6, mouse wheel | Switch weapon |
+| 1–7, mouse wheel | Switch weapon |
 | G / Q / F | Frag grenade / smoke grenade / flash grenade |
 | B | Bandage a wound (Taktik rules) |
 | E | Get into and out of a vehicle |
@@ -86,21 +88,33 @@ The address is printed at the end of the output. After changes, `npm run deploy`
 | Enter | Chat |
 | Esc | Menu |
 
+These are the defaults; all keys except the mouse buttons, the number keys and Esc can be changed in the menu under "Steuerung".
+
 In a tank A and D steer and the mouse turns the turret. The plane takes off while W is held and then follows your view; right click or Space drops a bomb.
 
 ## Layout
 
 | File | Contents |
 |---|---|
-| `src/main.js` | the whole game: rendering, physics, bots, map generator, network |
+| `src/main.js` | entry point |
+| `src/core.js` | the composition root: everything that runs once when the game loads – renderer, scene, shared objects, event wiring, start of the loop. Its order matters, so it is one file |
+| `src/state.js` | `gs`, the mutable game state that several modules read and write |
+| `src/world/` | `world.js` boxes, textures, terrain · `mapgen.js` map generator · `nav.js` routes for the bots · `physics.js` movement, collision, rays |
+| `src/game/` | `fighters.js` · `session.js` damage, kills, announcer, profile · `weapons.js` · `bots.js` · `vehicles.js` · `loot.js` · `flow.js` rounds and menu states · `loop.js` the main loop |
+| `src/modes/` | `conquest.js` · `tactical.js` · `campaign.js` story mode, co-op and cutscenes |
+| `src/net/` | `multiplayer.js` host, clients, snapshots · `lobby.js` · `chat.js` |
+| `src/ui/` | `hud.js` · `menu.js` · `input.js` keys and bindings |
+| `src/fx/`, `src/render/` | effects and sound · renderer and post-processing |
+| `src/figures.js` | players, hats, capes and monsters, built from boxes; their hit zones |
 | `src/maps.js` | the fixed maps, drawn as text (one letter is 2 m × 2 m) |
 | `src/story.js` | story mode: characters, missions and the dialogue of the cutscenes |
-| `src/figures.js` | characters: loading models, combining hats and capes, animation, locker preview |
-| `public/tex/`, `public/models/` | textures and character models (CC0) |
+| `public/tex/` | surface textures (CC0) |
 | `index.html` | menu, HUD and styling |
 | `server/worker.js` | relay server: one Durable Object per room, forwards messages, picks the host, referees |
 | `wrangler.jsonc` | Cloudflare settings |
 | `PROMPT.md` | a description of the game as a brief for a coding agent |
+
+Functions live in the module of their topic and import each other directly. State that only one module touches stays private to it; state shared across modules is a field of `gs`.
 
 three.js for rendering is the only runtime library; there is no game engine behind it.
 

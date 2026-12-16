@@ -306,6 +306,8 @@
   .card.note { margin-top: 12px; font-size: 14px; color: var(--dim); }
   .keygrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; font-family: var(--disp); font-size: 16px; font-weight: 500; color: var(--dim); }
   .keygrid div > span:not(.lbl) { display: block; margin-bottom: 6px; }
+  .keygrid button { font: inherit; font-weight: 700; color: var(--ink); background: rgba(255, 255, 255, .14); border: 0; padding: 1px 9px 2px; margin-right: 8px; min-width: 46px; cursor: pointer; }
+  .keygrid button:hover { background: rgba(255, 255, 255, .26); } .keygrid button.wait { background: var(--accent); color: #1a0d0a; }
   .keygrid kbd { font: inherit; font-weight: 700; color: var(--ink); background: rgba(255, 255, 255, .14); padding: 0 7px 1px; margin-right: 6px; }
   @media (max-width: 620px) { .keygrid { grid-template-columns: 1fr; } }
 
@@ -622,10 +624,9 @@
 
     <!-- ---------------------------------------------------- Steuerung -->
     <div class="tab hidden" data-tab="keys">
-      <div class="card keygrid">
-        <div><span class="lbl cardhead">Bewegen</span><span><kbd>WASD</kbd>Laufen</span><span><kbd>Leertaste</kbd>Springen – halten: Bunnyhop</span><span><kbd>C</kbd> / <kbd>Shift</kbd>Ducken</span><span><kbd>E</kbd>Ein- und Aussteigen</span></div>
-        <div><span class="lbl cardhead">Kämpfen</span><span><kbd>Maus</kbd>Zielen und Feuern</span><span><kbd>Rechtsklick</kbd>Visier</span><span><kbd>R</kbd>Nachladen</span><span><kbd>1–5</kbd>Waffe wählen</span><span><kbd>G</kbd>Granate</span><span><kbd>Q</kbd>Rauch</span><span><kbd>F</kbd>Blendgranate</span><span><kbd>B</kbd>Verbinden (Taktik)</span></div>
-        <div><span class="lbl cardhead">Sonstiges</span><span><kbd>Tab</kbd>Punktestand</span><span><kbd>Enter</kbd>Chat</span><span><kbd>Esc</kbd>Menü</span></div>
+      <div class="card"><p class="lbl phelp">Klick auf eine Taste, dann die neue Taste drücken. Ist sie schon vergeben, tauschen die beiden Aktionen. Esc bricht ab. Pfeiltasten und linkes Shift (Ducken) gehen immer zusätzlich.</p>
+        <div class="keygrid" id="keylist"></div>
+        <button id="keyreset" class="ghost" style="margin-top:12px">Standardbelegung wiederherstellen</button>
       </div>
     </div>
 

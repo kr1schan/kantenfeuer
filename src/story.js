@@ -12,7 +12,7 @@ export const CHARS = {
   phil: { name: 'Polyphil', color: '#7fd35c', look: [3, 1, 1] },
   quader: { name: 'Direktor Quader', color: '#f2c14e', look: [2, 4, 0] },
 };
-export const GRUNT_LOOKS = [[2, 0, -1], [2, -1, -1], [0, 0, -1]]; // "Blockwarte", the rank and file of Quadra
+export const GRUNT_LOOKS = [[6, -1, -1], [5, -1, -1], [7, -1, -1], [8, -1, -1]]; // "Blockwarte", the rank and file of Quadra
 
 export const CHAPTERS = ['Unterstadt', 'Hafen', 'Hochland', 'Quadra-Turm'];
 
