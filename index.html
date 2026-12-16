@@ -354,6 +354,69 @@
   #cutskip { margin-left: 18px; font-size: 16px; text-transform: uppercase; letter-spacing: .08em; padding: 3px 10px 4px; border: 0; background: rgba(255, 255, 255, .14); color: var(--ink); }
   .card .note, p.note { margin: 0; font-size: 15px; color: var(--dim); }
 
+  /* ------------------------------------------------------------ main menu layout: logo and navigation on the left, one page on the right, a ticker at the foot */
+  #menu { align-items: stretch; padding: 0; background: linear-gradient(90deg, rgba(10, 8, 24, .95) 0, rgba(10, 8, 24, .82) 300px, rgba(10, 8, 24, .5) 62%, rgba(10, 8, 24, .28)), linear-gradient(180deg, transparent 60%, rgba(10, 8, 24, .8)); }
+  #menu .shell { width: min(1200px, 100%); margin: 0 auto; padding: clamp(14px, 4vh, 44px) clamp(14px, 3vw, 44px) 0; display: flex; flex-direction: column; min-height: 100%; }
+  #menu header { text-align: left; margin-bottom: clamp(14px, 3vh, 30px); }
+  .brand { display: flex; align-items: center; gap: 18px; }
+  .brand .edge { flex: none; width: clamp(40px, 6vh, 64px); aspect-ratio: 1; background: var(--accent); clip-path: polygon(0 0, 100% 0, 100% 100%, 62% 100%, 62% 38%, 0 38%); box-shadow: none; } /* the logo mark: a corner */
+  #mtitle { padding: 0; font-size: clamp(40px, min(7vw, 9vh), 84px); }
+  #msub { margin: 6px 0 0; text-align: left; }
+  .mbody { flex: 1; display: grid; grid-template-columns: 236px minmax(0, 780px); gap: clamp(18px, 3vw, 44px); align-items: start; }
+  #tabs { flex-direction: column; gap: 6px; margin: 0; position: sticky; top: 14px; }
+  #tabs button { flex: none; display: block; width: 100%; text-align: left; padding: 9px 14px 10px 18px; font-size: 26px; font-style: normal; clip-path: none; backdrop-filter: none; background: rgba(255, 255, 255, .05); border-left: 4px solid transparent; transition: transform .12s, background .12s; }
+  #tabs button b { display: block; pointer-events: none; line-height: 1; }
+  #tabs button small { display: block; pointer-events: none; margin-top: 3px; font-size: 13px; font-weight: 500; font-style: normal; text-transform: none; letter-spacing: .02em; color: var(--dim); }
+  #tabs button:hover { background: rgba(255, 255, 255, .12); transform: translateX(4px); }
+  #tabs button.on { background: var(--accent); color: #1a0d0a; border-left-color: #fff; transform: translateX(12px); }
+  #tabs button.on small { color: rgba(26, 13, 10, .72); }
+  #tabs button.on::before { content: "▶"; position: absolute; left: -26px; top: 50%; transform: translateY(-50%); color: var(--accent); font-size: 18px; animation: blink 1s steps(1) infinite; }
+  #tabs button.new::after { right: 10px; top: 6px; }
+  .mpane { min-width: 0; padding-bottom: 14px; }
+  .playgrid { display: grid; grid-template-columns: 230px 1fr; gap: 12px; }
+  .fighter { display: flex; flex-direction: column; }
+  .fighter .stage { position: relative; flex: 1; min-height: 230px; background: radial-gradient(ellipse at 50% 78%, rgba(94, 224, 208, .2), transparent 68%); }
+  .fighter #lookcv { height: 250px; }
+  .fighter input { width: 100%; text-align: center; margin-top: 8px; }
+  .textbtn { margin-top: 8px; padding: 4px; border: 0; background: none; color: var(--mint); font-size: 16px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; }
+  .textbtn:hover { color: #fff; }
+  .actions { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .actions .card { margin: 0; }
+  .actions .mode p { margin-bottom: 10px; }
+  .joinrow { align-items: center; flex-wrap: wrap; }
+  .joinrow #host { flex: 1 1 100%; } .joinrow #join { flex: 1 1 120px; } .joinrow #code { flex: 0 0 124px; width: 124px; } .joinrow .lbl { flex: none; }
+  .teaser { display: flex; align-items: center; gap: 14px; width: 100%; border: 0; text-align: left; color: var(--ink); padding: 12px 22px; box-shadow: inset 4px 0 0 var(--accent-hi); }
+  .teaser b { flex: 1; font-size: 20px; text-transform: uppercase; letter-spacing: .05em; } .teaser i { font-style: normal; color: var(--accent-hi); font-size: 22px; }
+  .teaser:hover { filter: brightness(1.25); }
+  #setup { margin-top: 12px; }
+  #setup summary { display: flex; align-items: center; gap: 14px; cursor: pointer; list-style: none; }
+  #setup summary::-webkit-details-marker { display: none; }
+  #setupsum { flex: 1; font-family: var(--disp); font-size: 18px; font-weight: 600; letter-spacing: .03em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #setup .chev { font-family: var(--disp); font-style: normal; font-size: 14px; text-transform: uppercase; letter-spacing: .1em; color: var(--mint); }
+  #setup[open] .chev { visibility: hidden; }
+  #setup[open] summary { margin-bottom: 4px; }
+  #status { text-align: left; }
+  #mfoot { display: flex; align-items: center; gap: 14px; margin: 0 calc(-1 * clamp(14px, 3vw, 44px)); padding: 7px clamp(14px, 3vw, 44px) 8px; background: rgba(8, 6, 20, .9); box-shadow: inset 0 2px 0 var(--line); }
+  #mfoot .lbl { flex: none; color: var(--accent-hi); } #mfoot .nav { color: var(--dim); }
+  #mfoot kbd { font: inherit; color: var(--ink); background: rgba(255, 255, 255, .14); padding: 0 6px 1px; margin-right: 4px; }
+  #ticker { flex: 1; overflow: hidden; white-space: nowrap; font-family: var(--disp); font-size: 17px; color: var(--ink); }
+  #tick { display: inline-block; padding-left: 100%; animation: ticker 22s linear infinite; }
+  @keyframes ticker { to { transform: translateX(-100%); } }
+  @media (max-width: 900px) {
+    .mbody { grid-template-columns: 1fr; }
+    #tabs { position: static; flex-direction: row; flex-wrap: wrap; }
+    #tabs button { flex: 1 1 30%; width: auto; font-size: 18px; padding: 7px 8px; } #tabs button small, #tabs button.on::before { display: none; }
+    #tabs button.on, #tabs button:hover { transform: none; }
+    .playgrid { grid-template-columns: 1fr; } .fighter #lookcv { height: 190px; } .fighter .stage { min-height: 170px; }
+    #mfoot .nav { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) { #tick { animation: none; padding-left: 0; } }
+  body.retro .brand .edge { box-shadow: none; filter: drop-shadow(4px 4px 0 #7a2a14) drop-shadow(4px 4px 0 #000); }
+  body.retro #tabs button { font-size: 26px; box-shadow: inset 2px 2px 0 rgba(255, 255, 255, .14), inset -2px -2px 0 rgba(0, 0, 0, .55); }
+  body.retro #tabs button.on { background: var(--accent); box-shadow: inset 2px 2px 0 rgba(255, 255, 255, .45), inset -2px -2px 0 rgba(0, 0, 0, .4), 4px 4px 0 #000; }
+  body.retro .teaser { box-shadow: inset 4px 0 0 var(--accent-hi), inset -2px -2px 0 rgba(0, 0, 0, .65), 4px 4px 0 rgba(0, 0, 0, .45); }
+  body.retro #mfoot { box-shadow: inset 0 2px 0 rgba(255, 255, 255, .2); }
+
   .stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 14px; }
   .stats div { background: rgba(255, 255, 255, .07); padding: 8px 6px 9px; text-align: center; clip-path: var(--cut-s); }
   .stats b { display: block; font-family: var(--disp); font-size: 34px; font-weight: 800; font-style: italic; line-height: 1; }
@@ -416,48 +479,57 @@
 <div id="menu">
   <div class="shell">
     <header>
-      <h1 id="mtitle">KANTENFEUER</h1>
+      <div class="brand"><i class="edge"></i><h1 id="mtitle">KANTENFEUER</h1></div>
       <p id="msub">Arena-Shooter · Jede Runde eine neue Karte</p>
     </header>
 
-    <nav id="tabs" role="tablist">
-      <button data-t="play" class="on" role="tab">Spielen</button>
-      <button data-t="story" role="tab">Story</button>
-      <button data-t="locker" id="tablocker" role="tab">Spind</button>
-      <button data-t="profile" id="tabprofile" role="tab">Profil</button>
-      <button data-t="settings" role="tab">Optionen</button>
-      <button data-t="keys" role="tab">Steuerung</button>
+    <div class="mbody">
+    <nav id="tabs" role="tablist" aria-label="Hauptmenü">
+      <button data-t="play" class="on" role="tab"><b>Spielen</b><small>Solo oder mit Freunden</small></button>
+      <button data-t="story" role="tab"><b>Story</b><small id="tabstorysub">Operation Kantenbruch</small></button>
+      <button data-t="locker" id="tablocker" role="tab"><b>Spind</b><small>Figur, Hut und Umhang</small></button>
+      <button data-t="profile" id="tabprofile" role="tab"><b>Profil</b><small id="tabprofilesub">Talente und Gegenstände</small></button>
+      <button data-t="settings" role="tab"><b>Optionen</b><small>Bild, Ton und Maus</small></button>
+      <button data-t="keys" role="tab"><b>Steuerung</b><small>Alle Tasten</small></button>
     </nav>
+    <main class="mpane">
 
     <!-- ---------------------------------------------------- Spielen: start a game, or the running session -->
     <div class="tab" data-tab="play">
       <div id="menuboard" class="card hidden"></div>
 
       <div id="lobby">
-        <div class="card namerow"><span class="lbl">Spielername</span><input id="name" type="text" maxlength="14" placeholder="Spieler" autocomplete="off" spellcheck="false"></div>
-        <div class="modes">
-          <section class="card mode solo">
-            <h3>Solo</h3>
-            <p class="grow">Du gegen sieben Bots – oder ohne Bots allein zum Üben.</p>
-            <button id="solo" class="big">Solo spielen</button>
+        <div class="playgrid">
+          <section class="card fighter">
+            <span class="lbl cardhead">Dein Kämpfer</span>
+            <div class="stage" id="stagehome"></div>
+            <input id="name" type="text" maxlength="14" placeholder="Spieler" autocomplete="off" spellcheck="false" aria-label="Spielername">
+            <button id="tolocker" class="textbtn">Outfit ändern ▸</button>
           </section>
-          <section class="card mode multi">
-            <h3>Mit Freunden</h3>
-            <p class="grow">Bis zu acht Spieler. Freie Plätze füllen Bots auf, wenn sie an sind.</p>
-            <button id="host" class="big alt">Raum erstellen</button>
-            <div class="or lbl">oder beitreten</div>
-            <div class="joinrow"><input id="code" type="text" maxlength="4" placeholder="CODE" autocomplete="off" spellcheck="false"><button id="join" class="big ghost">Beitreten</button></div>
-          </section>
+          <div class="actions">
+            <section class="card mode solo">
+              <h3>Solo</h3>
+              <p>Du gegen sieben Bots – oder ohne Bots allein zum Üben.</p>
+              <button id="solo" class="big">Solo spielen</button>
+            </section>
+            <section class="card mode multi">
+              <h3>Mit Freunden</h3>
+              <p>Bis zu acht Spieler. Freie Plätze füllen Bots auf, wenn sie an sind.</p>
+              <div class="joinrow"><button id="host" class="big alt">Raum erstellen</button><span class="lbl">oder beitreten</span><input id="code" type="text" maxlength="4" placeholder="CODE" autocomplete="off" spellcheck="false" aria-label="Raumcode"><button id="join" class="big ghost">Beitreten</button></div>
+            </section>
+            <button id="tostory" class="card teaser"><span class="lbl">Story</span><b id="stteaser">Operation Kantenbruch</b><i>▸</i></button>
+          </div>
         </div>
-        <div class="card">
-          <span class="lbl cardhead">Spieleinstellungen – für Solo und deinen eigenen Raum</span>
+        <details class="card" id="setup">
+          <summary><span class="lbl">Spieleinstellungen</span><b id="setupsum"></b><i class="chev">ändern</i></summary>
+          <p class="lbl phelp">Gilt für Solo und deinen eigenen Raum.</p>
           <div class="rows">
             <span class="lbl">Modus</span><div class="seg" id="mode"><button data-m="ffa">Jeder gegen jeden</button><button data-m="tdm">Team-Deathmatch</button><button data-m="conq">Eroberung</button><button data-m="ops">Einsatz</button></div>
             <span class="lbl">Karte</span><div class="seg two" id="kind"><button data-k="city"><b>Stadt</b><small>Gassen und Häuser</small></button><button data-k="land"><b>Gelände</b><small>Hügel, Panzer, Flugzeuge</small></button></div>
             <span class="lbl">Regeln</span><div class="seg two" id="rules"><button data-v="0"><b>Arcade</b><small>alle Waffen, Heilung, Loot</small></button><button data-v="1"><b>Taktik</b><small>Ausrüstung wählen, Wunden verbinden</small></button></div>
             <span class="lbl">Bots</span><div class="seg" id="diff"><button data-d="0">Aus</button><button data-d="0.6">Leicht</button><button data-d="1">Normal</button><button data-d="1.45">Schwer</button></div>
           </div>
-        </div>
+        </details>
       </div>
 
       <div id="session" class="hidden">
@@ -503,7 +575,7 @@
     <!-- ---------------------------------------------------- Spind: what the others see of you -->
     <div class="tab hidden" data-tab="locker">
       <div class="card locker">
-        <div class="stage"><canvas id="lookcv"></canvas><span class="lbl" id="lookcount"></span></div>
+        <div class="stage" id="stagelocker"><canvas id="lookcv"></canvas><span class="lbl" id="lookcount"></span></div>
         <div class="lookopts">
           <span class="lbl">Figur</span><div class="looks" id="lskin"></div>
           <span class="lbl">Hut</span><div class="looks" id="lhat"></div>
@@ -556,6 +628,9 @@
     </div>
 
     <p id="status" role="status"></p>
+    </main>
+    </div>
+    <footer id="mfoot"><span class="lbl">Tipp</span><div id="ticker"><span id="tick"></span></div><span class="lbl nav"><kbd>↑</kbd><kbd>↓</kbd>Menü</span></footer>
   </div>
 </div>
 

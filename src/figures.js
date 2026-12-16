@@ -210,7 +210,7 @@ export function makePreview(canvas) {
     frame(dt) {
       const w = canvas.clientWidth, h = canvas.clientHeight;
       if (!w || !h) return;
-      if (canvas.width !== Math.round(w * renderer.getPixelRatio())) { renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+      if (canvas.width !== Math.round(w * renderer.getPixelRatio()) || canvas.height !== Math.round(h * renderer.getPixelRatio())) { renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
       camera.position.set(0, 1.25, 5.6); camera.lookAt(0, 1.08, 0);
       spin += dt * 0.5;
       if (fig) { fig.root.rotation.y = spin; fig.update(dt); }

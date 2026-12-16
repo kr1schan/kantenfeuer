@@ -1464,7 +1464,7 @@ function drawLocker() {
       + list.map(([n], i) => `<button data-i="${i}" class="${worn === i ? 'on' : ''}" ${owns(kind, i) ? '' : 'disabled'}><b>${owns(kind, i) ? n : '???'}</b><i>${owns(kind, i) ? (worn === i ? 'angezogen' : 'im Spind') : 'noch nicht gefunden'}</i></button>`).join('');
   });
   $('lookcount').textContent = profile.ok ? `${have} von ${all} gefunden` : 'Funde nur mit Spielserver';
-  if (tab !== 'locker' || !figures.ready) return;
+  if (!figures.ready) return;
   preview ||= makePreview($('lookcv'));
   preview.setLook(wornLook());
 }
@@ -1472,12 +1472,13 @@ function showTab(t) {
   tab = t;
   for (const b of $('tabs').children) b.classList.toggle('on', b.dataset.t === t);
   for (const p of document.querySelectorAll('#menu .tab')) p.classList.toggle('hidden', p.dataset.tab !== t);
+  (t === 'locker' ? $('stagelocker') : $('stagehome')).prepend($('lookcv')); // the figure stands on the first page and in the locker
   if (t === 'locker') { $('tablocker').classList.remove('new'); drawLocker(); }
   if (t === 'story') drawStory();
 }
 function drawProfile() {
   const lv = levelOf(profile.xp), a = levelXp(lv), b = levelXp(lv + 1), free = Math.max(0, lv - 1 - talentSum());
-  $('tabprofile').textContent = profile.ok ? `Profil · Stufe ${lv}` : 'Profil';
+  $('tabprofilesub').textContent = profile.ok ? `Stufe ${lv}${free ? ' · Talentpunkt frei' : ''}` : 'Talente und Gegenstände';
   $('tabprofile').classList.toggle('new', profile.ok && free > 0);
   $('psum').textContent = profile.ok ? `Stufe ${lv} · ${profile.xp - a} / ${b - a} Punkte${free ? ` · ${free} Talentpunkt${free > 1 ? 'e' : ''} frei` : ''}` : 'Profil – nur mit Spielserver';
   $('pbar').style.width = (profile.ok ? (profile.xp - a) / (b - a) * 100 : 0) + '%';
@@ -4101,6 +4102,8 @@ function drawStory() {
   const next = MISSIONS.findIndex((_, i) => storySave.done[i] === undefined);
   $('stgo').textContent = done === 0 ? 'Kampagne starten' : next < 0 ? 'Finale noch einmal spielen' : `Weiter: Mission ${next + 1} · ${MISSIONS[next].title}`;
   $('stgo').dataset.i = next < 0 ? MISSIONS.length - 1 : next;
+  $('stteaser').textContent = done === 0 ? 'Operation Kantenbruch starten' : next < 0 ? 'Operation Kantenbruch · abgeschlossen' : `Weiter mit Mission ${next + 1} · ${MISSIONS[next].title}`;
+  $('tabstorysub').textContent = done ? `${done} von ${MISSIONS.length} Missionen` : 'Operation Kantenbruch';
 }
 const storyFoes = () => fighters.filter((f) => f.active && f.alive && (f.story === 'foe' || f.story === 'boss')).length;
 function startMission(i) {
@@ -4391,9 +4394,28 @@ $('pitems').addEventListener('click', (e) => { const b = e.target.closest('butto
 drawProfile();
 loadProfile();
 player.cos = wornLook();
-$('tabs').addEventListener('click', (e) => { if (e.target.dataset.t) showTab(e.target.dataset.t); });
+$('tabs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { showTab(b.dataset.t); tone(520, 700, 0.04, 0.08, 'square'); } });
+$('tolocker').addEventListener('click', () => showTab('locker'));
+$('tostory').addEventListener('click', () => showTab('story'));
+addEventListener('keydown', (e) => { // the main menu can be walked with the arrow keys, like in the old days
+  if (state === 'playing' || state === 'cut' || /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName || '') || (e.code !== 'ArrowUp' && e.code !== 'ArrowDown')) return;
+  e.preventDefault();
+  const list = [...$('tabs').children], i = list.findIndex((b) => b.dataset.t === tab);
+  showTab(list[(i + (e.code === 'ArrowDown' ? 1 : list.length - 1)) % list.length].dataset.t);
+  tone(520, 700, 0.04, 0.08, 'square');
+});
+const BOT_NAME = { 0: 'ohne Bots', 0.6: 'Bots leicht', 1: 'Bots normal', 1.45: 'Bots schwer' };
+function drawSetup() { $('setupsum').textContent = `${MODE_NAME[modePref]} · ${kindPref === 'land' ? 'Gelände' : 'Stadt'} · ${tacPref ? 'Taktik' : 'Arcade'} · ${BOT_NAME[difficulty] || 'Bots'}`; }
+$('setup').addEventListener('click', drawSetup);
+drawSetup();
+const TIPS = ['Rakete vor die Füße und springen: Der Raketensprung trägt dich auf jedes Dach.', 'Leertaste gedrückt halten und im Sprung lenken – so wirst du mit jedem Hüpfer schneller.', 'In Lootboxen stecken manchmal Figuren, Hüte und Umhänge für deinen Spind.', 'Im Story-Modus wartet Direktor Quader. Er hält sich für unbesiegbar.', 'Ducken (C) macht dich kleiner – und passt durch niedrige Löcher in der Wand.', 'Zwei Kills in vier Sekunden, und der Ansager wird laut. Bei fünf gibt es ein Kantengewitter.', 'Panzer lachen über Kugeln. Raketen, Granaten und Bomben finden sie weniger lustig.', 'Rauch (Q) verdeckt Namensschilder, die Blendgranate (F) nimmt Bots die Sicht.', 'Kopftreffer zählen 150 statt 100 Punkte.', 'Unter Optionen gibt es den Bildstil „Modern“ – falls dir 1998 zu pixelig ist.'];
+let tipNo = (Math.random() * TIPS.length) | 0;
+const nextTip = () => { $('tick').textContent = TIPS[tipNo++ % TIPS.length]; };
+$('tick').addEventListener('animationiteration', nextTip);
+nextTip();
 LOOK_KINDS.forEach(([, el], k) => $(el).addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b || b.disabled) return; myLook[k] = +b.dataset.i; localStorage.setItem('kf-look', JSON.stringify(myLook)); drawLocker(); applyLook(); }));
 drawLocker();
+showTab('play');
 loadFigures().then(() => { refreshLooks(); drawLocker(); }).catch(() => {}); // until then (or without the files) fighters are built from boxes
 $('litem').addEventListener('click', (e) => { if (e.target.dataset.i === undefined) return; loadout.item = +e.target.dataset.i; localStorage.setItem('kf-item', loadout.item); applyRules(); });
 $('teambtn').addEventListener('click', () => { if (mode === 'client') sendHost({ t: 'team' }); else switchTeam(player); });
@@ -4678,7 +4700,7 @@ function frame(t) {
     camera.position.set(Math.cos(a) * S * 0.9, S * 0.8, Math.sin(a) * S * 0.9);
     camera.lookAt(0, 2, 0);
   }
-  if (preview && tab === 'locker' && state !== 'playing') preview.frame(dt);
+  if (preview && (tab === 'locker' || (tab === 'play' && state === 'menu'))) preview.frame(dt);
   const pulse = 0.75 + Math.sin(t * 0.005) * 0.25;
   for (const p of pads) p.mesh.material.color.setRGB(0.42 * pulse, 1.0 * pulse, 0.93 * pulse);
   uTime.value = t / 1000;
