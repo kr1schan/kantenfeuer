@@ -335,6 +335,25 @@
   body.retro #roomcode { text-shadow: 4px 4px 0 #000; }
   body.retro #death .dtitle { text-shadow: 4px 4px 0 #000; }
 
+  /* ------------------------------------------------------------ story: objective line and cutscenes */
+  #objective { position: absolute; left: 50%; top: 150px; transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; padding: 5px 14px 6px; background: var(--panel); font-size: 19px; font-weight: 600; text-shadow: none; white-space: nowrap; max-width: 90vw; }
+  #objective b { color: var(--accent-hi); margin-right: 10px; }
+  #objective .lives { color: var(--danger); letter-spacing: .1em; } #objective .lives i { font-style: normal !important; opacity: .25; }
+  #objective .bar.boss { flex-basis: 100%; height: 10px; transform: none; } #objective .bar.boss i { background: var(--danger); }
+  #menu.story #session > .card:not(.sessiontop) { display: none; }
+  #pbarw #stbar { display: block; height: 100%; background: var(--accent); }
+  #stlist .looks { grid-template-columns: repeat(3, 1fr); }
+  #cut { position: fixed; inset: 0; cursor: pointer; font-family: var(--disp); }
+  #cut .cbar { position: absolute; left: 0; right: 0; height: 11vh; background: #000; } #cut .cbar.t { top: 0; } #cut .cbar.b { bottom: 0; }
+  #cuttitle { position: absolute; left: 0; right: 0; top: 38%; text-align: center; white-space: pre-line; font-size: clamp(30px, 5vw, 64px); font-weight: 800; line-height: 1.15; text-transform: uppercase; letter-spacing: .05em; color: #fff; text-shadow: 4px 4px 0 var(--accent), 8px 8px 0 #000; }
+  #cutbox { position: absolute; left: 50%; bottom: 14vh; transform: translateX(-50%); width: min(820px, 92vw); min-height: 118px; padding: 12px 20px 16px; background: rgba(12, 10, 28, .92); box-shadow: inset 2px 2px 0 rgba(255, 255, 255, .22), inset -2px -2px 0 rgba(0, 0, 0, .65), 4px 4px 0 rgba(0, 0, 0, .5); }
+  #cutwho { display: block; font-size: 20px; text-transform: uppercase; letter-spacing: .08em; min-height: 24px; }
+  #cuttext { margin: 4px 0 0; font-size: 24px; line-height: 1.25; color: var(--ink); }
+  #cuthelp { position: absolute; right: 3vw; bottom: 3.2vh; font-size: 16px; color: var(--dim); text-transform: uppercase; letter-spacing: .08em; }
+  #cuthelp kbd { font: inherit; color: var(--ink); background: rgba(255, 255, 255, .14); padding: 0 7px 1px; margin-right: 6px; }
+  #cutskip { margin-left: 18px; font-size: 16px; text-transform: uppercase; letter-spacing: .08em; padding: 3px 10px 4px; border: 0; background: rgba(255, 255, 255, .14); color: var(--ink); }
+  .card .note, p.note { margin: 0; font-size: 15px; color: var(--dim); }
+
   .stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 14px; }
   .stats div { background: rgba(255, 255, 255, .07); padding: 8px 6px 9px; text-align: center; clip-path: var(--cut-s); }
   .stats b { display: block; font-family: var(--disp); font-size: 34px; font-weight: 800; font-style: italic; line-height: 1; }
@@ -370,6 +389,7 @@
   </div>
   <div id="announce"></div>
   <div id="conq" class="hidden"></div>
+  <div id="objective" class="hidden"></div>
   <div id="spec"></div>
   <div id="feed"></div>
 
@@ -402,9 +422,10 @@
 
     <nav id="tabs" role="tablist">
       <button data-t="play" class="on" role="tab">Spielen</button>
+      <button data-t="story" role="tab">Story</button>
       <button data-t="locker" id="tablocker" role="tab">Spind</button>
       <button data-t="profile" id="tabprofile" role="tab">Profil</button>
-      <button data-t="settings" role="tab">Einstellungen</button>
+      <button data-t="settings" role="tab">Optionen</button>
       <button data-t="keys" role="tab">Steuerung</button>
     </nav>
 
@@ -468,6 +489,17 @@
       </div>
     </div>
 
+    <!-- ---------------------------------------------------- Story: the campaign -->
+    <div class="tab hidden" data-tab="story">
+      <div class="card">
+        <div class="plevel"><span class="lbl" id="stsum"></span><span id="pbarw"><span id="stbar"></span></span></div>
+        <p class="lbl phelp">Einzelspieler-Kampagne in vier Kapiteln: Die Quadra AG schleift der Stadt die Ecken ab – die Freien Kanten halten dagegen. Jede Mission hat ein eigenes Ziel, begrenzte Leben und Zwischensequenzen.</p>
+        <button id="stgo" class="big">Kampagne starten</button>
+        <div class="rows" style="margin-top:14px"><span class="lbl">Schwierigkeit</span><div class="seg" id="stdiff"><button data-v="0.75">Leicht</button><button data-v="1">Normal</button><button data-v="1.3">Schwer</button></div></div>
+        <div id="stlist"></div>
+      </div>
+    </div>
+
     <!-- ---------------------------------------------------- Spind: what the others see of you -->
     <div class="tab hidden" data-tab="locker">
       <div class="card locker">
@@ -527,6 +559,12 @@
   </div>
 </div>
 
+<div id="cut" class="hidden">
+  <div class="cbar t"></div><div class="cbar b"></div>
+  <div id="cuttitle"></div>
+  <div id="cutbox"><b id="cutwho"></b><p id="cuttext"></p></div>
+  <div id="cuthelp"><kbd>Leertaste</kbd>weiter<button id="cutskip">Überspringen (Esc)</button></div>
+</div>
 <div id="clownbar">🤡 SCHUMMLER – deine Waffen verschießen Konfetti 🤡</div>
 <div id="chat" class="hidden"><div id="chatlog"></div><input id="chatin" type="text" maxlength="120" placeholder="Nachricht – Enter sendet" autocomplete="off"></div>
 

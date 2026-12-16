@@ -7,6 +7,7 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { figures, loadFigures, makeFigure, makePreview, cleanLook, cosmeticName, COSMETICS } from './figures.js';
+import { CHARS, GRUNT_LOOKS, CHAPTERS, MISSIONS, TYPE_NAME } from './story.js';
 import '@fontsource/vt323/400.css';
 import '@fontsource/barlow-condensed/500.css';
 import '@fontsource/barlow-condensed/600.css';
@@ -1180,11 +1181,11 @@ function refreshLooks() {
   for (const id of net.clowns || []) { const f = fighterById(id); if (f && !f.clown) { f.clown = true; f.look = f.lookKey = null; } } // late joiners learn who was caught
   for (const f of fighters) {
     if (!f.mesh) continue;
-    const want = tdm() ? TEAM_COL[f.team] : f.color, key = want + '|' + (f.cos || []).join() + '|' + figures.ready;
+    const want = tdm() ? TEAM_COL[f.team] : f.color, key = want + '|' + (f.cos || []).join() + '|' + figures.ready + '|' + (story.on ? f.story : '');
     if (f.lookKey !== key) {
       const old = f.mesh.group;
       if (f.mesh.fig) f.mesh.fig.dispose();
-      f.mesh = makeBodyMesh(want, (f.clown ? '🤡 ' : '') + f.name, f.cos, tdm() ? want : null);
+      f.mesh = makeBodyMesh(want, (f.clown ? '🤡 ' : '') + f.name, f.cos, story.on ? (f.story === 'foe' ? want : null) : tdm() ? want : null); // in the story only the rank and file wear the team colour
       f.mesh.group.position.copy(old.position); f.mesh.group.rotation.copy(old.rotation); f.mesh.group.visible = old.visible;
       scene.remove(old);
       f.look = want; f.lookKey = key;
@@ -1194,6 +1195,7 @@ function refreshLooks() {
   }
 }
 function assignTeams() { // authority only: people keep their side, newcomers and bots even the teams out
+  if (story.on) return storyTeams();
   if (!tdm()) return;
   const size = [0, 0];
   for (const f of fighters) if (f.active && f.kind !== 'bot' && f.teamSet) size[f.team]++;
@@ -1271,6 +1273,7 @@ function spawn(f) { // authority only
   const yaw = Math.atan2(best.x, best.z); // face the centre
   placeAt(f, best.x, best.z, yaw);
   if (f.kind === 'remote') sendTo(f.id, { t: 'spawn', x: best.x, z: best.z, yaw, seq: f.spawnSeq });
+  if (story.on) storySpawned(f);
 }
 const SPAWN_PROTECT = 2.5; // seconds of invulnerability after spawning; ends early as soon as you move or attack
 let protGone = false; // the local player gave up their protection (moved or attacked) since the last spawn
@@ -1349,6 +1352,7 @@ function callOut(attacker, target) { // every browser keeps count for everybody,
 function onKill(attacker, target, head) {
   target.alive = false; target.deadT = 0;
   callOut(attacker, target);
+  if (story.on) storyKill(attacker, target);
   const tag = (f) => `<b${f.isPlayer ? ' class="me"' : ''}${tdm() ? ` style="color:${hex(TEAM_COL[f.team])}"` : ''}>${f.clown ? '🤡 ' : ''}${esc(f.name)}</b>`;
   const row = document.createElement('div');
   const self = attacker === target;
@@ -1444,6 +1448,7 @@ function showTab(t) {
   for (const b of $('tabs').children) b.classList.toggle('on', b.dataset.t === t);
   for (const p of document.querySelectorAll('#menu .tab')) p.classList.toggle('hidden', p.dataset.tab !== t);
   if (t === 'locker') { $('tablocker').classList.remove('new'); drawLocker(); }
+  if (t === 'story') drawStory();
 }
 function drawProfile() {
   const lv = levelOf(profile.xp), a = levelXp(lv), b = levelXp(lv + 1), free = Math.max(0, lv - 1 - talentSum());
@@ -2619,6 +2624,7 @@ function destroyVehicle(v, attacker) { // authority only
   if (!v.alive) return;
   const d = v.driver, m = { t: 'vdes', id: v.id, p: v.pos.toArray().map(r2) };
   v.driver = null; v.respawnT = 22;
+  if (story.on && v.team === 1) { story.wrecks++; if (story.wrecks < story.m.goal && story.m.type === 'wreck') announce(`Fahrzeug ${story.wrecks} von ${story.m.goal} zerstört`); }
   broadcast(m);
   vdesFx(m);
   if (d) { d.inVeh = null; d.protectUntil = 0; damage(d, attacker && !mate(attacker, d) ? attacker : d, 9999, false); } // whoever sat in it goes down with it
@@ -3217,7 +3223,7 @@ function botShoot(b, t, dist) {
   const m = { t: 'shot', id: b.id, a: _a.toArray().map(r2), b: _b.toArray().map(r2) };
   broadcast(m);
   shotFx(m);
-  if (hit) damage(t, b, head ? 18 : leg ? 7 : 11, head, head ? 0 : leg ? 2 : 1);
+  if (hit) damage(t, b, (head ? 18 : leg ? 7 : 11) * (b.dmgMul || 1), head, head ? 0 : leg ? 2 : 1);
 }
 function botAI(b, dt) {
   b.thinkT -= dt; b.repathT -= dt; b.fireCd -= dt; b.pauseT -= dt; b.strafeT -= dt;
@@ -3317,7 +3323,7 @@ function animate(f, dt) {
     m.tag.visible = false; m.shield.visible = false; m.flash.visible = false;
     return;
   }
-  m.group.scale.set(1, f.crouch ? CROUCH_K : 1, 1);
+  { const z = f.size || 1; m.group.scale.set(z, (f.crouch ? CROUCH_K : 1) * z, z); }
   m.shield.visible = f.prot;
   m.flash.visible = (f.flashT = (f.flashT || 0) - dt) > 0;
   m.group.visible = true;
@@ -3504,7 +3510,7 @@ function updateHud(dt) {
 const setStatus = (t) => { $('status').textContent = t || ''; };
 const myName = () => { const n = cleanName($('name').value); localStorage.setItem('kf-name', n); return n; };
 const humanCount = () => fighters.filter((f) => f.kind !== 'bot').length;
-const wantBots = () => (!botsOn ? 0 : mode === 'solo' ? bots.length : Math.max(0, MAX_FIGHTERS - humanCount()));
+const wantBots = () => (story.on ? story.m.allies.length + story.m.foes : !botsOn ? 0 : mode === 'solo' ? bots.length : Math.max(0, MAX_FIGHTERS - humanCount()));
 const sizeFor = () => { const n = humanCount() + wantBots(); const z = sizes(); return z.length === 1 ? z[0] : z[n <= 2 ? 0 : n <= 5 ? 1 : 2]; }; // one, two or three rings of blocks
 // the arena follows the head count while the round keeps running: the walls move, the layout inside stays
 function resizeArena(size) {
@@ -3580,11 +3586,11 @@ function updateBotCount() { // bots fill the arena up to MAX_FIGHTERS
     if (!on && b.active) { b.active = false; b.alive = false; b.mesh.group.visible = false; }
   });
 }
-function resetMatch() { // authority only
+function resetMatch(seed = newSeed(), size = sizeFor()) { // authority only
   timeLeft = opsOn() ? 150 : 300; now = 0;
   ops.wins[0] = ops.wins[1] = 0; ops.over = 0;
   resetStats();
-  buildMap(newSeed(), sizeFor()); // a fresh map every round, sized for the players
+  buildMap(seed, size); // a fresh map every round, sized for the players
   updateBotCount();
   assignTeams();
   if (!tdm()) refreshLooks();
@@ -3600,7 +3606,9 @@ function setState(s) {
   if (s !== state) showTab('play'); // a new situation: back to the page with the next step
   state = s;
   const playing = s === 'playing', mp = mode !== 'solo';
-  $('menu').classList.toggle('hidden', playing);
+  $('menu').classList.toggle('hidden', playing || s === 'cut');
+  $('cut').classList.toggle('hidden', s !== 'cut');
+  $('menu').classList.toggle('story', story.on);
   $('hud').classList.toggle('hidden', !playing);
   $('menu').classList.toggle('ended', s === 'ended');
   $('lobby').classList.toggle('hidden', s !== 'menu');
@@ -3619,13 +3627,14 @@ function setState(s) {
   if (s === 'menu') { $('mtitle').textContent = 'KANTENFEUER'; $('msub').textContent = subTitle(); }
   if (s === 'paused') {
     $('mtitle').textContent = mp ? 'MENÜ' : 'PAUSE';
-    $('msub').textContent = mp ? 'Achtung · Die Runde läuft weiter' : 'Die Runde ist angehalten';
+    $('msub').textContent = story.on ? `Mission ${story.i + 1} · ${story.m.title} – ${story.m.brief}` : mp ? 'Achtung · Die Runde läuft weiter' : 'Die Runde ist angehalten';
     $('play').textContent = 'Weiter';
   }
   $('chat').classList.toggle('hidden', mode === 'solo' || s === 'menu');
   $('chatin').classList.toggle('hidden', playing);
-  $('teambtn').classList.toggle('hidden', !tdm());
-  if (s === 'ended' && lobby) { // waiting room before the first round
+  $('teambtn').classList.toggle('hidden', !tdm() || story.on);
+  if (s === 'ended' && story.on) storyResult();
+  else if (s === 'ended' && lobby) { // waiting room before the first round
     $('mtitle').textContent = 'LOBBY';
     $('msub').textContent = `${fighters.filter((f) => f.active && f.kind !== 'bot').length} im Raum · jeder kann starten`;
     $('menuboard').innerHTML = lobbyHtml();
@@ -4001,6 +4010,7 @@ function leaveSession(msg = '') {
   mode = 'solo';
   if (ws) ws.close();
   for (const f of fighters.filter((f) => f.kind === 'remote')) removeRemote(f);
+  storyEnd();
   clearProjs();
   player.id = 'p0';
   if (document.pointerLockElement) document.exitPointerLock();
@@ -4037,6 +4047,7 @@ function joinRoom(raw) {
 }
 function startSolo() {
   if (net.ws) return;
+  storyEnd();
   mode = 'solo';
   botLevel = difficulty; botsOn = botLevel > 0; showBots();
   gameMode = modePref; mapKind = kindPref; tactical = tacPref; showMode();
@@ -4048,6 +4059,281 @@ function startSolo() {
   lock();
 }
 
+// ---------------------------------------------------------------- story mode: missions with goals of their own, cutscenes in between
+// A mission is a solo round on a fixed map: the player and the allies are team 0, Quadra's people team 1.
+const story = { on: false, i: -1, m: null, kills: 0, got: 0, wrecks: 0, lives: 0, reserve: 0, boss: null, core: null, over: 0, endT: 0, shown: false, elapsed: 0, why: '', hud: '' };
+const storySave = { done: {}, diff: 1 };
+try { const s = JSON.parse(localStorage.getItem('kf-story')); if (s && typeof s.done === 'object') { storySave.done = s.done || {}; storySave.diff = [0.75, 1, 1.3].includes(s.diff) ? s.diff : 1; } } catch { /* a fresh start */ }
+const storyOpen = (i) => i === 0 || storySave.done[i - 1] !== undefined;
+const mmss = (s) => `${(s / 60) | 0}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+function drawStory() {
+  const done = MISSIONS.filter((_, i) => storySave.done[i] !== undefined).length;
+  $('stsum').textContent = done === MISSIONS.length ? 'Operation Kantenbruch · abgeschlossen' : `Operation Kantenbruch · ${done} von ${MISSIONS.length} Missionen`;
+  $('stbar').style.width = done / MISSIONS.length * 100 + '%';
+  for (const b of $('stdiff').children) b.classList.toggle('on', +b.dataset.v === storySave.diff);
+  $('stlist').innerHTML = CHAPTERS.map((ch, c) => `<span class="lbl cardhead">Kapitel ${'I II III IV'.split(' ')[c]} · ${ch}</span><div class="looks">${MISSIONS.map((m, i) => (m.ch !== c ? '' : `<button data-i="${i}" class="${storySave.done[i] !== undefined ? 'on' : ''}" ${storyOpen(i) ? '' : 'disabled'}><b>${i + 1} · ${storyOpen(i) ? m.title : '???'}</b><i>${storySave.done[i] !== undefined ? '✔ ' + mmss(storySave.done[i]) : storyOpen(i) ? TYPE_NAME[m.type] : 'gesperrt'}</i></button>`)).join('')}</div>`).join('');
+  const next = MISSIONS.findIndex((_, i) => storySave.done[i] === undefined);
+  $('stgo').textContent = done === 0 ? 'Kampagne starten' : next < 0 ? 'Finale noch einmal spielen' : `Weiter: Mission ${next + 1} · ${MISSIONS[next].title}`;
+  $('stgo').dataset.i = next < 0 ? MISSIONS.length - 1 : next;
+}
+const storyFoes = () => fighters.filter((f) => f.active && f.alive && (f.story === 'foe' || f.story === 'boss')).length;
+function startMission(i) {
+  if (net.ws || !MISSIONS[i]) return;
+  const m = MISSIONS[i];
+  ensureAudio();
+  storyEnd();
+  mode = 'solo';
+  Object.assign(story, { on: true, i, m, kills: 0, got: 0, wrecks: 0, lives: m.lives, reserve: m.reserve ?? 0, boss: null, over: 0, endT: 0, shown: false, elapsed: 0, why: '', hud: '', phase2: false });
+  botLevel = m.skill * storySave.diff; botsOn = true;
+  gameMode = m.type === 'conq' ? 'conq' : 'tdm'; mapKind = m.kind; tactical = false;
+  TEAM_NAME[0] = 'Freie Kanten'; TEAM_NAME[1] = 'Quadra';
+  conq.goal = m.type === 'conq' ? m.goal : 400;
+  bots.forEach((b, k) => { // the bots play the parts of this mission
+    b.orig ||= { name: b.name, cos: b.cos };
+    const ally = k < m.allies.length, boss = !!m.boss && k === m.allies.length, who = ally ? CHARS[m.allies[k]] : boss ? CHARS[m.boss.who] : null;
+    b.name = who ? who.name : 'Blockwart ' + (k - m.allies.length + (m.boss ? 0 : 1));
+    b.cos = who ? who.look : GRUNT_LOOKS[k % GRUNT_LOOKS.length];
+    b.story = ally ? 'ally' : boss ? 'boss' : 'foe';
+    b.dmgMul = boss ? m.boss.dmg : 1; b.size = boss ? 1.3 : 1; b.maxHp = 100; b.lookKey = null;
+  });
+  for (const f of fighters) f.teamSet = false;
+  player.name = myName(); player.story = '';
+  showMode();
+  setStatus('');
+  resetMatch(m.seed, m.size);
+  timeLeft = m.time;
+  story.boss = bots.find((b) => b.story === 'boss' && b.active) || null;
+  $('objective').classList.remove('hidden');
+  storyHud();
+  playCut([['#', `Kapitel ${'I II III IV'.split(' ')[m.ch]} · ${CHAPTERS[m.ch]}\nMission ${i + 1}: ${m.title}`], ...m.intro, ['#', `Auftrag\n${m.brief}`]], () => { setState('paused'); lock(); });
+}
+function storyEnd() { // back to the ordinary game: the bots get their own names and looks back
+  if (story.core) { scene.remove(story.core.mesh); story.core = null; }
+  if (!story.on) return;
+  story.on = false; story.m = null;
+  TEAM_NAME[0] = 'Koralle'; TEAM_NAME[1] = 'Mint';
+  conq.goal = 400;
+  for (const b of bots) { if (b.orig) { b.name = b.orig.name; b.cos = b.orig.cos; } b.story = ''; b.dmgMul = 1; b.size = 1; b.lookKey = null; }
+  $('objective').classList.add('hidden');
+  refreshLooks();
+}
+function storyTeams() { // called instead of the usual balancing
+  player.team = 0;
+  bots.forEach((b, k) => { b.team = k < story.m.allies.length ? 0 : 1; });
+  refreshLooks();
+}
+function storySpawned(f) { // a boss has far more health than anybody else
+  if (f.story === 'boss') { f.hp = f.maxHp = Math.round(story.m.boss.hp * (storySave.diff < 1 ? 0.8 : storySave.diff > 1 ? 1.2 : 1)); }
+  else if (f.story === 'foe' && story.m.type === 'boss' && now > 1) story.reserve--;
+}
+function storyMayRespawn(f) {
+  if (story.over) return false;
+  if (f === player) return story.lives >= 0;
+  if (f.story === 'boss') return false;
+  if (f.story !== 'foe') return true;
+  if (story.m.type === 'kills') return story.m.goal - story.kills > storyFoes(); // nobody comes for a fight that is already decided
+  if (story.m.type === 'boss') return story.reserve > 0;
+  return true;
+}
+function storyKill(attacker, target) {
+  if (story.over) return;
+  if (target === player) {
+    story.lives--;
+    if (story.lives < 0) storyFinish(false, 'Keine Leben mehr');
+    else announce(story.lives ? `Noch ${story.lives} Leben in Reserve` : 'Letztes Leben!', true);
+  } else if (target.story === 'foe' || target.story === 'boss') story.kills++;
+}
+function storyFinish(win, why = '') {
+  if (story.over) return;
+  story.over = win ? 1 : -1; story.why = why; story.endT = win ? 2 : 1.2;
+  announce(win ? 'Auftrag erfüllt!' : `Mission gescheitert${why ? ' – ' + why : ''}`, true);
+  if (win) { tone(523, 523, 0.15, 0.3, 'square'); tone(659, 659, 0.15, 0.3, 'square', 0.15); tone(784, 784, 0.4, 0.3, 'square', 0.3); }
+}
+// ---- data cores: one at a time somewhere on the map, marked by a pillar of light
+const coreGeo = { box: new THREE.OctahedronGeometry(0.55), beam: new THREE.CylinderGeometry(0.35, 0.35, 70, 10, 1, true) };
+const coreMat = { box: new THREE.MeshBasicMaterial({ color: new THREE.Color(0.6, 2.4, 2.2) }), beam: new THREE.MeshBasicMaterial({ color: 0x5ee0d0, transparent: true, opacity: 0.3, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false }) };
+function placeCore() {
+  let spots = lootSpots.filter(fits);
+  if (!spots.length) spots = SPAWNS;
+  let best = spots[0], bestD = -1;
+  for (let k = 0; k < 6; k++) { // rather far away, never where the last one was
+    const s = spots[(Math.random() * spots.length) | 0], d = Math.hypot(s.x - player.pos.x, s.z - player.pos.z);
+    if (d > bestD && !(story.core && s.x === story.core.x && s.z === story.core.z)) { best = s; bestD = d; }
+  }
+  if (!story.core) {
+    const g = new THREE.Group(), box = new THREE.Mesh(coreGeo.box, coreMat.box), beam = new THREE.Mesh(coreGeo.beam, coreMat.beam);
+    beam.position.y = 35; g.add(box, beam); scene.add(g);
+    story.core = { mesh: g, box, x: 0, y: 0, z: 0 };
+  }
+  Object.assign(story.core, { x: best.x, z: best.z, y: best.y ?? groundH(best.x, best.z) });
+  story.core.mesh.position.set(best.x, story.core.y + 1.1, best.z);
+}
+function storyHud() { // the goal, how far we are, lives, and the boss's health
+  const m = story.m;
+  let line = '';
+  if (m.type === 'kills') line = `Ausgeschaltet ${story.kills} / ${m.goal}`;
+  else if (m.type === 'conq') line = `Punkte halten · ${Math.floor(conq.score[0])} / ${m.goal}`;
+  else if (m.type === 'survive') line = 'Durchhalten, bis die Uhr abläuft';
+  else if (m.type === 'wreck') line = `Fahrzeuge zerstört ${story.wrecks} / ${m.goal}`;
+  else if (m.type === 'boss') line = story.boss ? `${story.boss.name}${story.reserve > 0 ? ` · Reserve ${story.reserve}` : ''}` : '';
+  else if (m.type === 'collect') {
+    const c = story.core;
+    let hint = '';
+    if (c) { const d = Math.hypot(c.x - player.pos.x, c.z - player.pos.z), a = wrapPi(Math.atan2(-(c.x - player.pos.x), -(c.z - player.pos.z)) - player.yaw); hint = ` · ${'↑↖←↙↓↘→↗'[((Math.round(a / (Math.PI / 4)) % 8) + 8) % 8]} ${Math.round(d)} m`; }
+    line = `Kerne ${story.got} / ${m.goal}${hint}`;
+  }
+  const bossK = story.boss && story.boss.alive ? Math.max(0, story.boss.hp / story.boss.maxHp) : -1;
+  const key = line + '|' + story.lives + '|' + Math.round(bossK * 100);
+  if (key === story.hud) return;
+  story.hud = key;
+  $('objective').innerHTML = `<span><b>ZIEL</b>${esc(line)}</span><span class="lives">${'♥'.repeat(Math.max(0, story.lives))}<i>${'♥'.repeat(Math.max(0, m.lives - Math.max(0, story.lives)))}</i></span>${bossK >= 0 ? `<div class="bar boss"><i style="width:${bossK * 100}%"></i></div>` : ''}`;
+}
+function storyUpdate(dt) {
+  const m = story.m;
+  if (story.over) {
+    if ((story.endT -= dt) > 0 || story.shown) return;
+    story.shown = true;
+    const win = story.over > 0, fin = () => { setState('ended'); if (document.pointerLockElement) document.exitPointerLock(); };
+    if (!win) return fin();
+    const best = storySave.done[story.i];
+    storySave.done[story.i] = best === undefined ? Math.round(story.elapsed) : Math.min(best, Math.round(story.elapsed));
+    localStorage.setItem('kf-story', JSON.stringify(storySave));
+    drawStory();
+    return playCut(m.outro, fin);
+  }
+  story.elapsed += dt;
+  if (m.type === 'collect') {
+    if (!story.core) placeCore();
+    const c = story.core;
+    c.box.rotation.y += dt * 2.2; c.box.position.y = Math.sin(now * 3) * 0.15;
+    if (player.alive && !driving && Math.hypot(c.x - player.pos.x, c.z - player.pos.z) < 1.7 && Math.abs(player.pos.y - c.y) < 3) {
+      story.got++;
+      addSparks(_a.set(c.x, c.y + 1.1, c.z), 0x5ee0d0, 24, 2.6, 1.8);
+      tone(880, 1320, 0.18, 0.3, 'triangle'); tone(1320, 1760, 0.2, 0.25, 'triangle', 0.1);
+      if (story.got < m.goal) { announce(`Kern ${story.got} von ${m.goal} gesichert`); placeCore(); }
+    }
+  }
+  const b = story.boss;
+  if (b && m.boss.phase && !story.phase2 && b.alive && b.hp < b.maxHp / 2) { // the last boss does not go quietly
+    story.phase2 = true; b.dmgMul *= 1.3; b.speedT = 9999; story.reserve += 6;
+    announce(`${b.name} wird wütend – Verstärkung rückt an!`, true);
+    tone(200, 90, 0.6, 0.35, 'sawtooth');
+  }
+  if (m.type === 'kills' && story.kills >= m.goal) storyFinish(true);
+  else if (m.type === 'collect' && story.got >= m.goal) storyFinish(true);
+  else if (m.type === 'wreck' && story.wrecks >= m.goal) storyFinish(true);
+  else if (m.type === 'boss' && b && !b.alive && now > 1) storyFinish(true);
+  else if (m.type === 'conq' && conq.score[0] >= m.goal) storyFinish(true);
+  else if (m.type === 'conq' && conq.score[1] >= m.goal) storyFinish(false, 'Quadra hält die Punkte');
+  else if (timeLeft <= 0) storyFinish(m.type === 'survive', 'Zeit abgelaufen');
+  storyHud();
+}
+function storyResult() { // the page shown after a mission
+  const m = story.m, win = story.over > 0, last = story.i === MISSIONS.length - 1;
+  $('mtitle').textContent = win ? (last ? 'KANTENBURG IST FREI' : 'MISSION GESCHAFFT') : 'MISSION GESCHEITERT';
+  $('msub').textContent = `Mission ${story.i + 1} · ${m.title}`;
+  $('menuboard').innerHTML = `<div class="stats"><div><b>${mmss(story.elapsed)}</b><span>Zeit</span></div><div><b>${player.kills}</b><span>Kills</span></div><div><b>${player.deaths}</b><span>Tode</span></div><div><b>${Math.max(0, story.lives)}</b><span>Leben übrig</span></div><div><b>${stat.shots ? Math.round(stat.hits / stat.shots * 100) : 0}%</b><span>Treffer</span></div></div>`
+    + `<p class="note">${win ? (last ? 'Du hast Operation Kantenbruch abgeschlossen. Alle Missionen lassen sich unter „Story“ noch einmal spielen – auch auf „Schwer“.' : `Als Nächstes: Mission ${story.i + 2} · ${MISSIONS[story.i + 1].title}`) : esc(story.why || 'Das war nichts.') + ' – ' + esc(m.brief)}</p>`;
+  $('play').textContent = win ? (last ? 'Zurück zum Menü' : 'Nächste Mission') : 'Nochmal versuchen';
+}
+function storyContinue() { // the big button on the result page
+  if (story.over > 0 && story.i === MISSIONS.length - 1) { leaveSession(''); showTab('story'); return; }
+  startMission(story.over > 0 ? story.i + 1 : story.i);
+}
+
+// ---- cutscenes: the speakers stand where the player stands, the camera cuts from face to face; text is typed out
+const cut = { lines: [], i: 0, t: 0, typed: 0, actors: {}, done: null, base: new V3(), dir: 0 };
+function playCut(lines, done) {
+  if (!lines || !lines.length) return done();
+  if (document.pointerLockElement) document.exitPointerLock();
+  cut.lines = lines; cut.done = done; cut.actors = {};
+  cut.base.copy(player.pos);
+  let room = -1; // face the direction with the most room
+  for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4, d = rayWorld(_o.set(cut.base.x, cut.base.y + 1.2, cut.base.z), _d.set(-Math.sin(a), 0, -Math.cos(a))); if (d > room) { room = d; cut.dir = a; } }
+  const cast = [...new Set(lines.map((l) => l[0]).filter((w) => w && w !== '#' && !w.startsWith('funk:')))].sort((a, b) => (b === 'hero') - (a === 'hero')); // the hero stands in the middle
+  conqGroup.visible = conqOn();
+  if (figures.ready) cast.forEach((who, k) => {
+    const fig = makeFigure(who === 'hero' ? wornLook() : CHARS[who].look, null, 'show');
+    if (k === 0) { fig.root.position.copy(cut.base); fig.root.rotation.y = cut.dir; }
+    else { // the others stand in a loose half circle in front of the first
+      const a = cut.dir + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.55 * (cast.length > 3 ? 0.8 : 1), d = Math.min(2.6, Math.max(1.2, room - 0.8));
+      fig.root.position.set(cut.base.x - Math.sin(a) * d, 0, cut.base.z - Math.cos(a) * d);
+      fig.root.rotation.y = a + Math.PI;
+    }
+    fig.root.position.y = groundH(fig.root.position.x, fig.root.position.z);
+    if (who === story.m?.boss?.who) fig.root.scale.setScalar(1.3);
+    scene.add(fig.root);
+    cut.actors[who] = fig;
+  });
+  for (const f of fighters) if (f.mesh) f.mesh.group.visible = false; // the real fighters wait off stage
+  setState('cut');
+  cut.i = -1;
+  cutNext();
+}
+function cutNext() {
+  if (++cut.i >= cut.lines.length) return cutEnd();
+  cut.t = 0; cut.typed = -1;
+  const [who, text] = cut.lines[cut.i], radio = who.startsWith('funk:'), c = CHARS[radio ? who.slice(5) : who];
+  $('cuttitle').textContent = who === '#' ? text : '';
+  $('cutbox').classList.toggle('hidden', who === '#');
+  $('cutwho').textContent = c ? (who === 'hero' ? myName() : c.name) + (radio ? ' · über Funk' : '') : '';
+  $('cutwho').style.color = c ? c.color : '';
+  $('cuttext').textContent = '';
+  if (radio) noiseBurst(0.12, 2600, 1800, 0.08);
+}
+function cutAdvance() {
+  if (state !== 'cut') return;
+  const [who, text] = cut.lines[cut.i];
+  if (who !== '#' && cut.typed < text.length) { cut.t = 999; return; } // first click: show the whole line
+  cutNext();
+}
+function cutEnd() {
+  for (const fig of Object.values(cut.actors)) { scene.remove(fig.root); fig.dispose(); }
+  cut.actors = {};
+  for (const f of fighters) if (f.mesh) f.mesh.group.visible = f.alive && f.active && !f.inVeh;
+  const done = cut.done;
+  cut.done = null; cut.lines = [];
+  if (done) done();
+}
+function updateCut(dt) {
+  if (!cut.lines.length) return;
+  cut.t += dt;
+  const [who, text] = cut.lines[cut.i], actor = cut.actors[who];
+  if (who !== '#') { // type the line, with a blip every few letters
+    const n = Math.min(text.length, Math.floor(cut.t * 42));
+    if (n !== cut.typed) { if (n > cut.typed && n % 3 === 0 && n < text.length) tone(who === 'hero' ? 330 : who ? 520 : 260, who ? 480 : 240, 0.03, 0.05, 'square'); cut.typed = n; $('cuttext').textContent = text.slice(0, n); }
+  } else if (cut.t > 4.5) return cutNext();
+  for (const fig of Object.values(cut.actors)) fig.update(dt);
+  camera.fov = 52; camera.updateProjectionMatrix();
+  if (actor) { // close-up, a little from the side, slowly moving in
+    const p = actor.root.position, face = actor.root.rotation.y, h = 1.3 * actor.root.scale.y;
+    _a.set(p.x, p.y + h, p.z);
+    if (cut.side === undefined || cut.sideAt !== cut.i) { // look from the side with more room; walls are only drawn from outside, so a camera inside one still sees
+      const room = (sd) => rayWorld(_a, _d.set(-Math.sin(face + sd), 0.06, -Math.cos(face + sd)).normalize());
+      const first = (cut.i % 2 ? 1 : -1) * 0.55;
+      cut.side = room(first) > 2.6 || room(first) >= room(-first) ? first : -first; cut.sideAt = cut.i;
+    }
+    _d.set(-Math.sin(face + cut.side), 0.06, -Math.cos(face + cut.side)).normalize();
+    camera.position.copy(_a).addScaledVector(_d, Math.max(2.3, Math.min(3.3 - cut.t * 0.05, rayWorld(_a, _d) - 0.3)));
+    camera.lookAt(_a);
+  } else { // the view from above
+    const a = cut.i * 1.3 + cut.t * 0.05, r = land() ? 60 : S * 0.85, cx = land() ? cut.base.x : 0, cz = land() ? cut.base.z : 0;
+    camera.position.set(cx + Math.cos(a) * r, groundH(cx, cz) + (land() ? 34 : S * 0.6), cz + Math.sin(a) * r);
+    camera.lookAt(cx, groundH(cx, cz) + 2, cz);
+  }
+}
+addEventListener('keydown', (e) => { // while a cutscene runs the keys belong to it
+  if (state !== 'cut') return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  if (e.code === 'Escape') cutEnd(); else if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat) cutAdvance();
+}, true);
+$('cut').addEventListener('click', cutAdvance);
+$('cutskip').addEventListener('click', (e) => { e.stopPropagation(); cutEnd(); });
+$('stlist').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && !b.disabled) startMission(+b.dataset.i); });
+$('stgo').addEventListener('click', () => startMission(+$('stgo').dataset.i));
+$('stdiff').addEventListener('click', (e) => { if (!e.target.dataset.v) return; storySave.diff = +e.target.dataset.v; localStorage.setItem('kf-story', JSON.stringify(storySave)); drawStory(); });
+drawStory();
+
 // ---------------------------------------------------------------- menu wiring
 $('solo').addEventListener('click', () => { ensureAudio(); startSolo(); });
 $('host').addEventListener('click', () => { ensureAudio(); hostRoom(); });
@@ -4056,6 +4342,7 @@ $('code').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('join').
 $('play').addEventListener('click', () => {
   ensureAudio();
   if (state === 'ended') { // anybody may start the (next) round
+    if (story.on) return storyContinue();
     if (mode === 'client') { wantLockUntil = performance.now() + 4000; sendHost({ t: 'start' }); return; }
     return startRound();
   }
@@ -4309,7 +4596,7 @@ function update(dt) {
     f.prot = f.alive && now < f.protectUntil;
     if (f.dmgT > 0) f.dmgT -= dt;
     if (f.speedT > 0) f.speedT -= dt;
-    if (!f.alive) { if (!opsOn()) { f.respawnT -= dt; if (f.respawnT <= 0) spawn(f); } }
+    if (!f.alive) { if (!opsOn() && (!story.on || storyMayRespawn(f))) { f.respawnT -= dt; if (f.respawnT <= 0) spawn(f); } }
     else if (!tac() && f.hp < 100 && now - f.lastHitT > 4) f.hp = Math.min(100, f.hp + 22 * dt); // only the arcade game heals by itself
   }
   camDip *= Math.exp(-9 * dt); camShake *= Math.exp(-7 * dt);
@@ -4341,13 +4628,14 @@ function update(dt) {
     else if (player.alive) sendHost({ t: 's', q: player.spawnSeq, p: [r2(player.pos.x), r2(player.pos.y), r2(player.pos.z), r2(player.yaw), player.crouch ? 1 : 0, r2(pitch)], v: driving ? [...vehState(driving), driving.air ? 1 : 0] : undefined });
   }
   if (authority()) updateOps(dt);
-  if (authority() && !opsOn() && (timeLeft <= 0 || (conqOn() && Math.max(conq.score[0], conq.score[1]) >= conq.goal))) endMatch();
+  if (story.on) storyUpdate(dt);
+  else if (authority() && !opsOn() && (timeLeft <= 0 || (conqOn() && Math.max(conq.score[0], conq.score[1]) >= conq.goal))) endMatch();
 }
 
 let last = performance.now(), nextFrame = 0;
 function frame(t) {
   requestAnimationFrame(frame);
-  const gap = state !== 'playing' ? 1000 / 30 : fpsCap ? 1000 / fpsCap : 0; // behind the menu 30 pictures a second are plenty
+  const gap = state !== 'playing' && state !== 'cut' ? 1000 / 30 : fpsCap ? 1000 / fpsCap : 0; // behind the menu 30 pictures a second are plenty
   if (gap) { // fast screens (120 Hz and more) would otherwise make the machine work twice as hard
     if (t < nextFrame - 1) return;
     nextFrame = Math.max(nextFrame + gap, t - gap);
@@ -4358,6 +4646,7 @@ function frame(t) {
   camera.updateMatrixWorld();
   viewFrustum.setFromProjectionMatrix(_pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
   if (running()) update(dt);
+  else if (state === 'cut') updateCut(dt);
   else if (state === 'menu') {
     const a = t * 0.00008;
     camera.position.set(Math.cos(a) * S * 0.9, S * 0.8, Math.sin(a) * S * 0.9);
@@ -4373,7 +4662,7 @@ function frame(t) {
     renderer.shadowMap.needsUpdate = true;
   }
   if (fxLevel > 0) {
-    const inGame = state !== 'menu';
+    const inGame = state !== 'menu' && state !== 'cut';
     const sp = Math.hypot(player.vel.x, player.vel.z);
     speedFx = lerp(speedFx, inGame && player.alive ? clamp((sp - 8.2) / 6, 0, 1) : 0, 1 - Math.exp(-6 * dt));
     const u = lensPass.uniforms;
@@ -4399,7 +4688,7 @@ function frame(t) {
     renderer.setRenderTarget(null);
     renderer.clear();
     renderer.render(scene, camera);
-    if (state !== 'menu') { renderer.clearDepth(); renderer.render(vmScene, vmCamera); }
+    if (state !== 'menu' && state !== 'cut') { renderer.clearDepth(); renderer.render(vmScene, vmCamera); }
   }
 }
 // a hidden tab gets no animation frames; keep the host's simulation alive for the other players
@@ -4420,7 +4709,7 @@ buildMap(newSeed());
 for (const b of bots) { spawn(b); animate(b, 0); }
 refreshWeaponHud();
 if (DEBUG) {
-  window.game = { get info() { return renderer.info; }, set pitch(v) { pitch = v; }, scene, player, onKill, fighters, profile, ammo, get charge() { return charge; }, ops, loadout, mags, get tac() { return tac(); }, get slots() { return slots; }, get cur() { return cur; }, setRules, conq, startRound, switchTeam, chatSend, castVote, get lobby() { return lobby; }, vehicles, useVehicle, get driving() { return driving; }, groundH, get mapKind() { return mapKind; }, setKind, get weather() { return COL.weather; }, smokes, special, throwSpecial, glowDefs, get blindT() { return blindT; }, get gameMode() { return gameMode; }, teamScore, aoPass, renderer, THREE, loot, boxes, isFree: (x, z) => !blocked[cellOf(z) * N + cellOf(x)], get info() { return renderer.info; }, get S() { return S; }, get attempts() { return mapAttempts; }, get botLevel() { return botLevel; }, get spawns() { return SPAWNS; }, get mapName() { return mapName; }, get mapSeed() { return mapSeed; }, get boxCount() { return boxes.length; }, player, bots, fighters, net, keys, input, sendTo, sendHost, projs, throwNade, selectWeapon, hurtFx, set pitch(v) { pitch = v; }, hostRoom, joinRoom, startSolo, leaveSession, update, setState,
+  window.game = { story, startMission, cut, cutEnd, storyFinish, get info() { return renderer.info; }, set pitch(v) { pitch = v; }, scene, player, onKill, fighters, profile, ammo, get charge() { return charge; }, ops, loadout, mags, get tac() { return tac(); }, get slots() { return slots; }, get cur() { return cur; }, setRules, conq, startRound, switchTeam, chatSend, castVote, get lobby() { return lobby; }, vehicles, useVehicle, get driving() { return driving; }, groundH, get mapKind() { return mapKind; }, setKind, get weather() { return COL.weather; }, smokes, special, throwSpecial, glowDefs, get blindT() { return blindT; }, get gameMode() { return gameMode; }, teamScore, aoPass, renderer, THREE, loot, boxes, isFree: (x, z) => !blocked[cellOf(z) * N + cellOf(x)], get info() { return renderer.info; }, get S() { return S; }, get attempts() { return mapAttempts; }, get botLevel() { return botLevel; }, get spawns() { return SPAWNS; }, get mapName() { return mapName; }, get mapSeed() { return mapSeed; }, get boxCount() { return boxes.length; }, player, bots, fighters, net, keys, input, sendTo, sendHost, projs, throwNade, selectWeapon, hurtFx, set pitch(v) { pitch = v; }, hostRoom, joinRoom, startSolo, leaveSession, update, setState,
     get state() { return state; }, get mode() { return mode; }, get timeLeft() { return timeLeft; }, set timeLeft(v) { timeLeft = v; } };
   if (location.search.includes('debug=auto')) {
     startSolo();

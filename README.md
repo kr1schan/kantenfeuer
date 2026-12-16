@@ -77,6 +77,7 @@ Im Panzer lenken A und D, die Maus dreht den Turm. Das Flugzeug startet mit geha
 | Datei | Inhalt |
 |---|---|
 | `src/main.js` | das gesamte Spiel: Darstellung, Physik, Bots, Kartengenerator, Netzwerk |
+| `src/story.js` | Story-Modus: Figuren, Missionen und Dialoge der Zwischensequenzen |
 | `src/figures.js` | Figuren: Modelle laden, Hüte und Umhänge kombinieren, Animation, Vorschau im Spind |
 | `public/tex/`, `public/models/` | Texturen und Figurenmodelle (CC0) |
 | `index.html` | Menü, HUD und Gestaltung |
