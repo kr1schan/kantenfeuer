@@ -96,7 +96,7 @@ const rootOf = (i) => (boxes[i].root === undefined ? i : boxes[i].root);
 export function hitBox(i, dmg, at = null) {
   const b = boxes[i];
   if (!b || !(b.hp > 0) || b.dead || b.split) return;
-  tintBox(b, 0.95);
+  if (!boxes[rootOf(i)].solid) tintBox(b, 0.95); // small things look battered; on massive ones the holes speak for themselves
   const p = at ? [r2(at.x), r2(at.y), r2(at.z)] : undefined;
   if (gs.mode === 'client') sendHost({ t: 'bhit', i, d: r2(dmg), p }); else boxDamage(i, dmg, p);
 }
@@ -104,14 +104,17 @@ export function boxDamage(i, dmg, p) { // authority only
   const b = boxes[i];
   if (!b || !(b.hp > 0) || b.dead || b.split) return;
   if (!p || gs.baseBoxes + MAX_EXTRA < boxes.length) { // no spot known (rammed), or the world is in enough pieces already: the whole thing takes it
+  const root = boxes[rootOf(i)];
     b.hp -= dmg * (b.root === undefined ? 1 : 4);
+    if (root.solid) return;
     if (b.hp <= 0) worldOp([i]);
     return;
   }
   b.acc = (b.acc || 0) + dmg;
-  const cost = clamp(boxes[rootOf(i)].hp0 * 0.22, 25, 150);
+  const cost = clamp(root.hp0 * 0.22, 25, 110);
   if (b.acc < cost) return;
-  const h = clamp(BITE / 2 * Math.cbrt(b.acc / cost), BITE / 2, 1.5), o = boxes[rootOf(i)].home.min; // a bigger bang takes a bigger bite
+  const h = clamp(BITE / 2 * Math.sqrt(b.acc / cost), BITE / 2, 1.6), o = root.home.min; // a bigger bang takes a bigger bite
+  for (const [k, a] of [['x', 0], ['y', 1], ['z', 2]]) p[a] = b.max[k] - b.min[k] > 2 * h ? clamp(p[a], b.min[k] + h, b.max[k] - h) : (b.min[k] + b.max[k]) / 2; // the bite goes into the box, not half into the air
   const snap = (v, o0, up) => r2(o0 + (up ? Math.ceil((v - o0) / GRID - 1e-6) : Math.floor((v - o0) / GRID + 1e-6)) * GRID);
   b.acc = 0;
   worldOp([i, snap(p[0] - h, o.x), snap(p[1] - h, o.y), snap(p[2] - h, o.z), snap(p[0] + h, o.x, 1), snap(p[1] + h, o.y, 1), snap(p[2] + h, o.z, 1)]);
@@ -148,21 +151,23 @@ function cutBox(i, c, quiet) {
   _lo.set(Math.max(c[0], m.x), Math.max(c[1], m.y), Math.max(c[2], m.z)); _hi.set(Math.min(c[3], M.x), Math.min(c[4], M.y), Math.min(c[5], M.z));
   if (_hi.x - _lo.x < 0.01 || _hi.y - _lo.y < 0.01 || _hi.z - _lo.z < 0.01) return;
   for (const k of ['x', 'y', 'z']) { if (_lo[k] - m[k] < SLIVER) _lo[k] = m[k]; if (M[k] - _hi[k] < SLIVER) _hi[k] = M[k]; } // no slivers: thin walls are shot right through
-  const parts = [];
-  if (_lo.y > m.y) parts.push([m.x, m.y, m.z, M.x, _lo.y, M.z]);
-  if (_hi.y < M.y) parts.push([m.x, _hi.y, m.z, M.x, M.y, M.z]);
-  if (_lo.x > m.x) parts.push([m.x, _lo.y, m.z, _lo.x, _hi.y, M.z]);
-  if (_hi.x < M.x) parts.push([_hi.x, _lo.y, m.z, M.x, _hi.y, M.z]);
-  if (_lo.z > m.z) parts.push([_lo.x, _lo.y, m.z, _hi.x, _hi.y, _lo.z]);
-  if (_hi.z < M.z) parts.push([_lo.x, _lo.y, _hi.z, _hi.x, _hi.y, M.z]);
-  if (b.inst.count + parts.length > b.inst.instanceMatrix.count) return destroyBox(i, quiet); // no room for more pieces of this surface
+  // the cuboids around the hole: slabs along one axis after the other. The axis the bite came in by goes last, so that the
+  // piece behind the hole is exactly as large as the hole: it becomes its dark floor
+  const oneFace = (k) => (_lo[k] === m[k]) !== (_hi[k] === M[k]), order = ['y', 'x', 'z'].sort((p, q) => oneFace(p) - oneFace(q)), parts = [];
+  const a = { x: m.x, y: m.y, z: m.z }, z = { x: M.x, y: M.y, z: M.z };
+  for (const k of order) {
+    if (_lo[k] > m[k]) parts.push([a.x, a.y, a.z, k === 'x' ? _lo.x : z.x, k === 'y' ? _lo.y : z.y, k === 'z' ? _lo.z : z.z, k === order[2] && oneFace(k)]);
+    if (_hi[k] < M[k]) parts.push([k === 'x' ? _hi.x : a.x, k === 'y' ? _hi.y : a.y, k === 'z' ? _hi.z : a.z, z.x, z.y, z.z, k === order[2] && oneFace(k)]);
+    a[k] = _lo[k]; z[k] = _hi[k];
+  }
+  if (b.inst.count + parts.length > b.inst.instanceMatrix.count) return root.solid && ri === i ? undefined : destroyBox(i, quiet); // no room for more pieces of this surface
   rubble(_lo, _hi, b.color, quiet, 0.7);
   if (ri === i) { root.split = true; root.pieces = []; } else b.dead = true;
   seatBox(b);
   dropDecalsOf(i);
   for (const q of parts) {
     const min = new THREE.Vector3(q[0], q[1], q[2]), max = new THREE.Vector3(q[3], q[4], q[5]);
-    const n = { min, max, home: { min: min.clone(), max: max.clone() }, ext: b.ext, off: b.off, hide: false, hp: root.hp0, hp0: root.hp0, color: b.color, needs: null, surf: b.surf, tint: b.tint, inst: b.inst, slot: b.inst.count++, dead: false, root: ri };
+    const n = { min, max, home: { min: min.clone(), max: max.clone() }, ext: b.ext, off: b.off, hide: false, hp: root.hp0, hp0: root.hp0, color: b.color, needs: null, surf: b.surf, tint: q[6] ? Math.max(0.4, b.tint * 0.62) : b.tint, inst: b.inst, slot: b.inst.count++, dead: false, root: ri };
     boxes.push(n); root.pieces.push(boxes.length - 1);
     n.inst.setColorAt(n.slot, _col.setHex(n.color).multiplyScalar(n.tint)); n.inst.instanceColor.needsUpdate = true;
     seatBox(n);
@@ -183,7 +188,7 @@ function settleRoot(ri, quiet) { // after a cut: what hangs in the air falls, an
   while (todo.length) { const a = boxes[todo.pop()]; for (const k of live) if (!held.has(k) && touching(a.home, boxes[k].home)) { held.add(k); todo.push(k); } }
   for (const k of live) if (!held.has(k)) retire(k, quiet);
   live = live.filter((k) => held.has(k));
-  if (live.reduce((v, k) => v + volOf(boxes[k]), 0) < volOf(root) * 0.4) destroyBox(ri, quiet);
+  if (!root.solid && live.reduce((v, k) => v + volOf(boxes[k]), 0) < volOf(root) * 0.4) destroyBox(ri, quiet);
 }
 export function destroyBox(i, quiet = false) {
   const b = boxes[i];

@@ -253,7 +253,7 @@ function vehicleBlocked(v, x, z, r, h) { // is there something solid in the way?
     const b = boxes[i];
     if (x + r > b.min.x && x - r < b.max.x && z + r > b.min.z && z - r < b.max.z && g + h > b.min.y && g + 0.35 < b.max.y) {
       block = true;
-      if (b.hp > 0 && v.kind === 'tank' && Math.abs(v.speed) > 1) hitBox(i, 26); // a tank pushes through walls
+      if (b.hp > 0 && !b.solid && v.kind === 'tank' && Math.abs(v.speed) > 1) hitBox(i, 26); // a tank pushes through walls
     }
   }
   for (const o of vehicles) { // other vehicles

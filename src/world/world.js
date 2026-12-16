@@ -78,10 +78,11 @@ export const SURF_MAT = {}, SURF_SCALE = { concrete: 0.45, brick: 0.85, metal: 0
 export const unitBox = new THREE.BoxGeometry(1, 1, 1);
 export const _m4 = new THREE.Matrix4(), _col = new THREE.Color();
 // ring * 10 of the element being built; decides at which arena size it appears
-// hp > 0: destructible. needs = { of: [box indices], min }: collapses when fewer than min of its supports are left
+// hp > 0: destructible. hp 0: massive – holes can be shot into it, but it never collapses as a whole (solid). needs = { of: [box indices], min }: collapses when fewer than min of its supports are left
 export function addBox(cx, cz, w, d, h, y0 = 0, color = gs.COL.slate, hp = 0, needs = null, surf = 'concrete') {
   const min = new V3(cx - w / 2, y0, cz - d / 2), max = new V3(cx + w / 2, y0 + h, cz + d / 2);
-  boxes.push({ min, max, home: { min: min.clone(), max: max.clone() }, ext: gs.curExt, off: false, hide: false, hp, color, needs, surf, tint: 1, inst: null, slot: 0, dead: false });
+  const solid = !hp && boxes.length >= 5; // everything but the floor and the outer walls
+  boxes.push({ min, max, home: { min: min.clone(), max: max.clone() }, ext: gs.curExt, off: false, hide: false, hp: solid ? 900 : hp, solid, color, needs, surf, tint: 1, inst: null, slot: 0, dead: false });
   defs.push([cx, cz, w, d, h, y0, color, hp, needs, surf]);
   return boxes.length - 1;
 }
@@ -95,7 +96,7 @@ export function seatBox(b) {
   b.inst.instanceMatrix.needsUpdate = true;
 }
 export function tintBox(b, k) { // visibly battered
-  b.tint *= k;
+  b.tint = Math.max(0.7, b.tint * k);
   b.inst.setColorAt(b.slot, _col.setHex(b.color).multiplyScalar(b.tint));
   b.inst.instanceColor.needsUpdate = true;
 }

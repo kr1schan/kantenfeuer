@@ -296,7 +296,7 @@ function playerShoot(w) {
     let hitV = null;
     for (const v of vehicles) { if (!v.alive) continue; const t = vehBox(camera.position, _d, v); if (t < best) { best = t; hitV = v; victim = null; } }
     const head = victim !== null && zone === 0;
-    const end = _b.copy(camera.position).addScaledVector(_d, Math.min(best, 220));
+    const end = camera.position.clone().addScaledVector(_d, Math.min(best, 220)); // its own vector: the effects below borrow the shared ones
     if (net.clown) confetti(end);
     else if (w.fx) { const x = SHOT_FX[w.fx]; addTracer(muzzle, end, x[0], x[1] * (1 + ck), x[2] * (1 + ck)); if (w.fx === 'zap') { addTracer(muzzle, _o.copy(end).add(_lo.set(rand(-0.3, 0.3), rand(-0.3, 0.3), rand(-0.3, 0.3))), 0xffffff, 0.2, 0.02); addSparks(end, 0x9ff0ff, 8, 2, 1.6); } }
     else if (w.scope) addTracer(muzzle, end, 0xbfe8ff, 0.9, 0.035); else if (ck > 0.6) addTracer(muzzle, end, 0xffb070, 0.5, 0.03); else addTracer(muzzle, end); // the long rifle leaves a lingering trail
