@@ -7,6 +7,7 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { figures, loadFigures, makeFigure, makePreview, cleanLook, cosmeticName, COSMETICS } from './figures.js';
+import '@fontsource/vt323/400.css';
 import '@fontsource/barlow-condensed/500.css';
 import '@fontsource/barlow-condensed/600.css';
 import '@fontsource/barlow-condensed/700.css';
@@ -27,7 +28,10 @@ const newSeed = () => (FIXED_SEED !== null ? +FIXED_SEED : (Math.random() * 4294
 const canvas = $('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 let resScale = clamp(+(localStorage.getItem('kf-res') || 1), 0.5, 1); // render resolution; lower = faster on weak graphics chips
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2) * resScale);
+// picture style: "retro" draws the game 480 lines high and scales it up with hard pixels, as in the late nineties
+let retro = localStorage.getItem('kf-retro') !== '0';
+const pxRatio = () => (retro ? Math.min(480 / innerHeight, Math.min(devicePixelRatio, 2)) : Math.min(devicePixelRatio, 2)) * resScale;
+renderer.setPixelRatio(pxRatio());
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.shadowMap.autoUpdate = false; // see frame()
@@ -51,6 +55,7 @@ vmSun.position.set(1, 2, 1.5);
 vmScene.add(vmSun);
 
 function resize() {
+  renderer.setPixelRatio(pxRatio());
   renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = vmCamera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
@@ -205,10 +210,11 @@ const SURFACE = {
 // (so it never stretches) and draws a light bevel along the edges of each box.
 // Photographed surfaces (CC0, polyhaven.com) replace the painted ones as soon as they are loaded:
 // colour, a normal map for the relief, and a packed map with ambient occlusion (red) and roughness (green).
-const texLoader = new THREE.TextureLoader();
+const texLoader = new THREE.TextureLoader(), worldTex = [];
 function loadTex(file, srgb) {
   return new Promise((ok) => texLoader.load(`tex/${file}.webp`, (t) => {
     t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
+    t.magFilter = retro ? THREE.NearestFilter : THREE.LinearFilter; worldTex.push(t);
     if (srgb) t.colorSpace = THREE.SRGBColorSpace;
     ok(t);
   }, undefined, () => ok(null)));
@@ -1312,8 +1318,36 @@ function slay(target, attacker, head) { // authority only
   onKill(attacker, target, head);
 }
 // presentation of a kill; runs on every machine
+// ---- the announcer: several kills in quick succession and long runs without dying are called out loud
+const MULTI = { 2: ['DOPPEL-KILL', 'Doppel-Kill!'], 3: ['DREIFACH-KILL', 'Dreifach-Kill!'], 4: ['V-V-VIERKANT!', 'Vier-Vier-Vierkant!'], 5: ['K-K-K-KANTENGEWITTER!', 'Ka-Ka-Ka-Kantengewitter!'] };
+const SPREE = { 5: ['HEISSGELAUFEN', 'Heißgelaufen!'], 8: ['FLÄCHENBRAND', 'Flächenbrand!'], 12: ['UNAUFHALTSAM', 'Unaufhaltsam!'], 16: ['KANTENLEGENDE', 'Kantenlegende!'] };
+function shout([text, spoken], level) { // big letters, a fanfare and a deep voice
+  const el = $('shout');
+  el.textContent = text; el.dataset.l = level;
+  el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
+
+  for (let i = 0; i <= level; i++) { tone(110 * 1.5 ** i, 55 * 1.5 ** i, 0.5, 0.3, 'sawtooth', i * 0.09); tone(220 * 1.5 ** i, 220 * 1.5 ** i, 0.16, 0.22, 'square', i * 0.09); }
+  try {
+    if (!window.speechSynthesis || volume <= 0) return;
+    const u = new SpeechSynthesisUtterance(spoken);
+    u.lang = 'de-DE'; u.pitch = 0.1; u.rate = 0.8; u.volume = Math.min(1, volume * 1.6);
+    speechSynthesis.cancel(); speechSynthesis.speak(u);
+  } catch { /* no voice on this machine: the fanfare has to do */ }
+}
+function callOut(attacker, target) { // every browser keeps count for everybody, so all see who is on a run
+  if (attacker !== target) {
+    attacker.multiN = now - (attacker.multiT ?? -99) < 4 && now >= (attacker.multiT ?? 0) ? (attacker.multiN || 0) + 1 : 1;
+    attacker.multiT = now; attacker.spree = (attacker.spree || 0) + 1;
+    const n = Math.min(attacker.multiN, 5), call = MULTI[n] || SPREE[attacker.spree];
+    if (call && attacker.isPlayer) shout(call, MULTI[n] ? n - 1 : 2);
+    else if (call && (n >= 3 || SPREE[attacker.spree])) announce(`${attacker.name}: ${call[0]}`);
+    if ((target.spree || 0) >= 5) announce(`${attacker.name} beendet die Serie von ${target.name} (${target.spree} in Folge)`, target.isPlayer);
+  }
+  target.spree = target.multiN = 0;
+}
 function onKill(attacker, target, head) {
   target.alive = false; target.deadT = 0;
+  callOut(attacker, target);
   const tag = (f) => `<b${f.isPlayer ? ' class="me"' : ''}${tdm() ? ` style="color:${hex(TEAM_COL[f.team])}"` : ''}>${f.clown ? '🤡 ' : ''}${esc(f.name)}</b>`;
   const row = document.createElement('div');
   const self = attacker === target;
@@ -1486,7 +1520,7 @@ function setClown(id, why) {
   if (f !== player) { announce(`🤡 ${f.name} wurde beim Schummeln erwischt${why ? ' (' + why + ')' : ''} – Clown-Jagd bringt doppelte Punkte`, true); honk(); }
 }
 const killKind = { v: '', kind: '', t: 0 }; // what the local player last hit somebody with (for the kill banner)
-function resetStats() { stat.shots = stat.hits = stat.streak = stat.bestStreak = 0; multi = 0; lastKillT = -99; }
+function resetStats() { stat.shots = stat.hits = stat.streak = stat.bestStreak = 0; multi = 0; lastKillT = -99; for (const f of fighters) { f.spree = f.multiN = 0; f.multiT = -99; } }
 function announce(text, urgent = false) {
   $('announce').textContent = text;
   $('announce').classList.toggle('urgent', urgent);
@@ -1881,6 +1915,20 @@ function explode(pos, owner, mine, big = null) { // big: tank shell or bomb
   { const down = rayWorld(_o.copy(pos).setY(pos.y + 0.3), _d.set(0, -1, 0)); if (down < 3) addDecal(_o.setY(_o.y - down), rayHitBox, rand(3, 4), 0x0a0806); }
   _a.copy(pos).project(camera);
   if (_a.z < 1 && Math.abs(_a.x) < 1.4 && Math.abs(_a.y) < 1.4) { shock.x = _a.x * 0.5 + 0.5; shock.y = _a.y * 0.5 + 0.5; shock.t = 0; shock.amp = clamp(1.15 - d3 / 40, 0, 1); }
+  if (player.alive && !driving && state === 'playing') { // every blast shoves the player away: fire a rocket at your feet and jump for a rocket jump
+    _b.set(player.pos.x, player.pos.y + 0.9, player.pos.z);
+    const d = _b.distanceTo(pos);
+    if (d < blastR) {
+      _o.copy(pos); _o.y += 0.3; _d.copy(_b).sub(_o);
+      const len = _d.length() || 1;
+      _d.multiplyScalar(1 / len);
+      if (rayWorld(_o, _d) >= len - 0.05) {
+        const push = 15 * (1 - d / blastR);
+        player.vel.x += _d.x * push; player.vel.z += _d.z * push; player.vel.y = Math.max(player.vel.y, 0) + Math.max(_d.y, 0.35) * push;
+        player.onGround = false;
+      }
+    }
+  }
   if (!mine) return;
   for (const f of [...fighters]) { // the thrower decides who was caught in the blast (walls give cover)
     if (!f.alive || !f.active || f.inVeh || f.prot || (owner === player && immune(f))) continue;
@@ -1892,7 +1940,7 @@ function explode(pos, owner, mine, big = null) { // big: tank shell or bomb
     const len = _d.length();
     _d.multiplyScalar(1 / len);
     if (rayWorld(_o, _d) < len - 0.05) continue;
-    const dmg = blastDmg * (1 - d / blastR) * (f === owner ? 0.6 : 1);
+    const dmg = blastDmg * (1 - d / blastR) * (f === owner ? 0.3 : 1); // your own blast hurts little, so that rocket jumps pay off
     if (dmg < 3) continue;
     if (owner !== player) { if (!mate(owner, f)) damage(f, owner, dmg, false); continue; } // a bot's rocket (authority only)
     if (f !== player) hitFeedback(dmg, false);
@@ -3567,7 +3615,7 @@ function setState(s) {
     $('tips').classList.remove('hidden');
     setTimeout(() => $('tips').classList.add('hidden'), 10000);
   }
-  if (s === 'menu') { $('mtitle').textContent = 'KANTENFEUER'; $('msub').textContent = 'Arena-Shooter · Jede Runde eine neue Karte'; }
+  if (s === 'menu') { $('mtitle').textContent = 'KANTENFEUER'; $('msub').textContent = subTitle(); }
   if (s === 'paused') {
     $('mtitle').textContent = mp ? 'MENÜ' : 'PAUSE';
     $('msub').textContent = mp ? 'Achtung · Die Runde läuft weiter' : 'Die Runde ist angehalten';
@@ -4161,13 +4209,46 @@ composer.addPass(vmPass);
 composer.addPass(bloomPass);
 composer.addPass(lensPass);
 composer.addPass(new OutputPass());
+// retro: the picture is reduced to 32 steps per colour channel ("High Color") with an ordered dither pattern.
+// uMosaic > 1 turns it into big blocks (respawn, death, explosions); uHurt lets red pixels creep in from the edges.
+const retroPass = new ShaderPass({
+  uniforms: { tDiffuse: { value: null }, uRes: { value: new THREE.Vector2(640, 480) }, uMosaic: { value: 1 }, uHurt: { value: 0 } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `uniform sampler2D tDiffuse; uniform vec2 uRes; uniform float uMosaic, uHurt; varying vec2 vUv;
+    float b2(vec2 a){ a = floor(a); return fract(a.x / 2.0 + a.y * a.y * 0.75); }
+    float b4(vec2 a){ return b2(0.5 * a) * 0.25 + b2(a); }
+    void main(){
+      vec2 cell = floor(vUv * uRes / uMosaic);
+      vec3 c = texture2D(tDiffuse, (cell + 0.5) * uMosaic / uRes).rgb;
+      if (uHurt > 0.0) {
+        vec2 e = abs(vUv - 0.5) * 2.0, blk = floor(vUv * uRes / 4.0);
+        if (max(e.x, e.y) + (b4(blk) - 0.5) * 0.3 > 1.08 - uHurt * 0.42) c = mix(c, vec3(0.86, 0.07, 0.1), 0.8);
+      }
+      gl_FragColor = vec4(floor(c * 31.0 + b4(cell)) / 31.0, 1.0);
+    }`,
+});
+let mosaicT = 0, wasAlive = false;
+composer.addPass(retroPass);
 function resizeFx() {
-  composer.renderTarget1.samples = composer.renderTarget2.samples = renderer.getPixelRatio() >= 1.5 ? 2 : 4; // dense screens need less smoothing of edges
+  composer.renderTarget1.samples = composer.renderTarget2.samples = retro ? 0 : renderer.getPixelRatio() >= 1.5 ? 2 : 4; // dense screens need less smoothing of edges; retro wants its staircases
+  retroPass.enabled = retro; renderer.getDrawingBufferSize(retroPass.uniforms.uRes.value);
   composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(innerWidth, innerHeight);
 }
 addEventListener('resize', resizeFx);
 resizeFx();
 let speedFx = 0;
+function applyStyle() {
+  document.body.classList.toggle('retro', retro);
+  for (const t of worldTex) { t.magFilter = retro ? THREE.NearestFilter : THREE.LinearFilter; t.needsUpdate = true; }
+  for (const b of $('style').children) b.classList.toggle('on', (b.dataset.v === '1') === retro);
+  resize(); resizeFx();
+  if (state === 'menu') $('msub').textContent = subTitle();
+}
+const subTitle = () => (retro ? 'Arena-Shooter · wie auf der LAN-Party 1998' : 'Arena-Shooter · Jede Runde eine neue Karte');
+$('style').addEventListener('click', (e) => {
+  if (!e.target.dataset.v) return;
+  retro = e.target.dataset.v === '1'; localStorage.setItem('kf-retro', retro ? '1' : '0'); applyStyle();
+});
 function markGfx() {
   for (const b of $('res').children) b.classList.toggle('on', +b.dataset.v === resScale);
   for (const b of $('shadow').children) b.classList.toggle('on', (b.dataset.v === '1') === sun.castShadow);
@@ -4175,7 +4256,6 @@ function markGfx() {
 $('res').addEventListener('click', (e) => {
   if (!e.target.dataset.v) return;
   resScale = +e.target.dataset.v; localStorage.setItem('kf-res', resScale);
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2) * resScale);
   resize(); resizeFx(); markGfx();
 });
 $('shadow').addEventListener('click', (e) => {
@@ -4190,6 +4270,7 @@ $('fx').addEventListener('click', (e) => {
   fxLevel = +e.target.dataset.v; localStorage.setItem('kf-fx2', fxLevel); markFx();
 });
 markFx();
+applyStyle();
 
 // ---------------------------------------------------------------- main loop
 function update(dt) {
@@ -4295,6 +4376,14 @@ function frame(t) {
     u.uSun.value.set(_a.x * 0.5 + 0.5, _a.y * 0.5 + 0.5);
     u.uSunAmp.value = _a.z < 1 && Math.abs(_a.x) < 1.25 && Math.abs(_a.y) < 1.25 ? sunRays * clamp((1.25 - Math.max(Math.abs(_a.x), Math.abs(_a.y))) * 4, 0, 1) : 0;
     vmPass.enabled = inGame;
+    if (retro) { // pixel effects: the world assembles itself out of big blocks on respawn, falls apart on death, jolts with every blast
+      if (player.alive && !wasAlive && inGame) mosaicT = 1;
+      wasAlive = player.alive;
+      mosaicT = Math.max(0, mosaicT - dt / 0.45);
+      const dead = inGame && !player.alive && !spectated() ? deathK : 0, blast = inGame && shock.t < 1 ? shock.amp * (1 - shock.t) : 0;
+      retroPass.uniforms.uMosaic.value = Math.max(1, Math.round(1 + mosaicT * mosaicT * 15 + dead * 4 + blast * 4));
+      retroPass.uniforms.uHurt.value = inGame && player.alive ? clamp(Math.max(vignette * 1.4, clamp((40 - player.hp) / 40, 0, 1) * (0.55 + 0.25 * Math.sin(t * 0.008))), 0, 1) : 0;
+    }
     composer.render();
   } else {
     renderer.setRenderTarget(null);
@@ -4321,7 +4410,7 @@ buildMap(newSeed());
 for (const b of bots) { spawn(b); animate(b, 0); }
 refreshWeaponHud();
 if (DEBUG) {
-  window.game = { get info() { return renderer.info; }, scene, profile, ammo, get charge() { return charge; }, ops, loadout, mags, get tac() { return tac(); }, get slots() { return slots; }, get cur() { return cur; }, setRules, conq, startRound, switchTeam, chatSend, castVote, get lobby() { return lobby; }, vehicles, useVehicle, get driving() { return driving; }, groundH, get mapKind() { return mapKind; }, setKind, get weather() { return COL.weather; }, smokes, special, throwSpecial, glowDefs, get blindT() { return blindT; }, get gameMode() { return gameMode; }, teamScore, aoPass, renderer, THREE, loot, boxes, isFree: (x, z) => !blocked[cellOf(z) * N + cellOf(x)], get info() { return renderer.info; }, get S() { return S; }, get attempts() { return mapAttempts; }, get botLevel() { return botLevel; }, get spawns() { return SPAWNS; }, get mapName() { return mapName; }, get mapSeed() { return mapSeed; }, get boxCount() { return boxes.length; }, player, bots, fighters, net, keys, input, sendTo, sendHost, projs, throwNade, selectWeapon, hurtFx, set pitch(v) { pitch = v; }, hostRoom, joinRoom, startSolo, leaveSession, update, setState,
+  window.game = { get info() { return renderer.info; }, set pitch(v) { pitch = v; }, scene, player, onKill, fighters, profile, ammo, get charge() { return charge; }, ops, loadout, mags, get tac() { return tac(); }, get slots() { return slots; }, get cur() { return cur; }, setRules, conq, startRound, switchTeam, chatSend, castVote, get lobby() { return lobby; }, vehicles, useVehicle, get driving() { return driving; }, groundH, get mapKind() { return mapKind; }, setKind, get weather() { return COL.weather; }, smokes, special, throwSpecial, glowDefs, get blindT() { return blindT; }, get gameMode() { return gameMode; }, teamScore, aoPass, renderer, THREE, loot, boxes, isFree: (x, z) => !blocked[cellOf(z) * N + cellOf(x)], get info() { return renderer.info; }, get S() { return S; }, get attempts() { return mapAttempts; }, get botLevel() { return botLevel; }, get spawns() { return SPAWNS; }, get mapName() { return mapName; }, get mapSeed() { return mapSeed; }, get boxCount() { return boxes.length; }, player, bots, fighters, net, keys, input, sendTo, sendHost, projs, throwNade, selectWeapon, hurtFx, set pitch(v) { pitch = v; }, hostRoom, joinRoom, startSolo, leaveSession, update, setState,
     get state() { return state; }, get mode() { return mode; }, get timeLeft() { return timeLeft; }, set timeLeft(v) { timeLeft = v; } };
   if (location.search.includes('debug=auto')) {
     startSolo();

@@ -59,6 +59,11 @@
   #veh .bar { height: 9px; margin: 4px 0 5px; }
   #vhp { background: var(--accent-hi); width: 100%; }
   #veh span { font-size: 15px; font-weight: 600; letter-spacing: .1em; }
+  #shout { position: absolute; left: 0; right: 0; top: 22%; text-align: center; opacity: 0; white-space: nowrap; font-size: clamp(44px, 8vw, 110px); font-weight: 800; font-style: italic; line-height: 1;
+    color: var(--accent-hi); text-shadow: 4px 4px 0 #b3261e, 8px 8px 0 #000; letter-spacing: .04em; }
+  #shout[data-l="3"], #shout[data-l="4"] { color: #fff; text-shadow: 4px 4px 0 var(--accent), 8px 8px 0 #b3261e, 12px 12px 0 #000; }
+  #shout.pop { animation: shout 2.4s steps(24) forwards; }
+  @keyframes shout { 0% { opacity: 0; transform: scale(3); } 8% { opacity: 1; transform: scale(1); } 12% { transform: translateX(-10px); } 16% { transform: translateX(10px); } 20% { transform: none; } 80% { opacity: 1; } 100% { opacity: 0; transform: scale(1.15); } }
   #banner { position: absolute; left: 50%; top: 66%; transform: translateX(-50%); text-align: center; opacity: 0; white-space: nowrap; }
   #banner.pop { animation: pop .22s cubic-bezier(.2, 1.6, .4, 1); }
   @keyframes pop { from { transform: translateX(-50%) scale(1.5); } to { transform: translateX(-50%) scale(1); } }
@@ -303,6 +308,33 @@
   .keygrid kbd { font: inherit; font-weight: 700; color: var(--ink); background: rgba(255, 255, 255, .14); padding: 0 7px 1px; margin-right: 6px; }
   @media (max-width: 620px) { .keygrid { grid-template-columns: 1fr; } }
 
+  /* ------------------------------------------------------------ retro: the late nineties (body.retro, see applyStyle) */
+  body.retro canvas#game { image-rendering: pixelated; }
+  body.retro { --disp: "VT323", "Courier New", monospace; --cut: none; --cut-s: none; --panel: #1b1838; }
+  body.retro, body.retro button, body.retro input { font-size-adjust: 0.53; } /* the terminal font runs small */
+  body.retro * { font-style: normal !important; }
+  body.retro #hud { letter-spacing: .02em; text-shadow: 2px 2px 0 #000; }
+  body.retro .bar { transform: none; height: 10px; box-shadow: 0 0 0 2px #000; }
+  body.retro .bar i { -webkit-mask: repeating-linear-gradient(90deg, #000 0 8px, transparent 8px 10px); mask: repeating-linear-gradient(90deg, #000 0 8px, transparent 8px 10px); } /* bars made of blocks */
+  body.retro #crosshair i { box-shadow: 0 0 0 2px #000; }
+  body.retro .card, body.retro #tabs button, body.retro #board, body.retro #tips { backdrop-filter: none; box-shadow: inset 2px 2px 0 rgba(255, 255, 255, .22), inset -2px -2px 0 rgba(0, 0, 0, .65), 4px 4px 0 rgba(0, 0, 0, .45); }
+  body.retro .mode.solo { border-top: 4px solid var(--accent); } body.retro .mode.multi { border-top: 4px solid var(--mint); }
+  body.retro #mtitle { background: none; color: var(--accent); filter: none; letter-spacing: .03em; font-size: clamp(40px, min(8vw, 9vh), 78px); text-shadow: 3px 3px 0 #ffd27a, 6px 6px 0 #7a2a14, 9px 9px 0 #000; padding-bottom: 10px; }
+  body.retro #msub { letter-spacing: .12em; color: var(--mint); }
+  body.retro #msub::after { content: " _"; animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  body.retro .lbl { letter-spacing: .08em; }
+  body.retro #tabs button { letter-spacing: .04em; }
+  body.retro #tabs button.on { background: var(--accent); color: #1a0d0a; box-shadow: inset -2px -2px 0 rgba(255, 255, 255, .3), inset 2px 2px 0 rgba(0, 0, 0, .5); }
+  body.retro button.big { letter-spacing: .05em; box-shadow: inset 3px 3px 0 rgba(255, 255, 255, .45), inset -3px -3px 0 rgba(0, 0, 0, .4), 4px 4px 0 #000; }
+  body.retro button.big:hover:not(:disabled) { transform: none; filter: brightness(1.15); }
+  body.retro button.big:active:not(:disabled) { transform: translate(3px, 3px); box-shadow: inset -3px -3px 0 rgba(255, 255, 255, .35), inset 3px 3px 0 rgba(0, 0, 0, .45); }
+  body.retro .seg button, body.retro .looks button, body.retro #ptree button, body.retro #pitems button { letter-spacing: .02em; box-shadow: inset 2px 2px 0 rgba(255, 255, 255, .14), inset -2px -2px 0 rgba(0, 0, 0, .5); }
+  body.retro .seg button.on, body.retro .looks button.on { box-shadow: inset -2px -2px 0 rgba(255, 255, 255, .5), inset 2px 2px 0 rgba(0, 0, 0, .35); }
+  body.retro input[type=text] { box-shadow: inset 2px 2px 0 #000, inset -2px -2px 0 rgba(255, 255, 255, .2); background: #0a0918; }
+  body.retro #roomcode { text-shadow: 4px 4px 0 #000; }
+  body.retro #death .dtitle { text-shadow: 4px 4px 0 #000; }
+
   .stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 14px; }
   .stats div { background: rgba(255, 255, 255, .07); padding: 8px 6px 9px; text-align: center; clip-path: var(--cut-s); }
   .stats b { display: block; font-family: var(--disp); font-size: 34px; font-weight: 800; font-style: italic; line-height: 1; }
@@ -327,6 +359,7 @@
   <div id="shield">Spawnschutz</div>
   <div id="vhint"></div>
   <div id="veh" class="hidden"><label id="vname"></label><div class="bar"><i id="vhp"></i></div><span id="vinfo"></span></div>
+  <div id="shout"></div>
   <div id="banner"><div id="bannertitle"></div><div id="bannerline"><span id="bannerbig"></span><span id="bannersub"></span></div></div>
 
   <div id="radarwrap"><canvas id="radar" width="352" height="352"></canvas><div id="roomtag"></div></div>
@@ -472,6 +505,7 @@
       <div class="card">
         <span class="lbl cardhead">Grafik – weniger bringt mehr Bilder pro Sekunde</span>
         <div class="settings">
+          <div class="set"><span class="lbl">Bildstil</span><div class="seg" id="style"><button data-v="1">Retro 90er</button><button data-v="0">Modern</button></div></div>
           <div class="set"><span class="lbl">Auflösung</span><div class="seg" id="res"><button data-v="1">100 %</button><button data-v="0.75">75 %</button><button data-v="0.5">50 %</button></div></div>
           <div class="set"><span class="lbl">Schatten</span><div class="seg" id="shadow"><button data-v="1">An</button><button data-v="0">Aus</button></div></div>
           <div class="set"><span class="lbl">Grafik-Effekte</span><div class="seg" id="fx"><button data-v="0">Aus</button><button data-v="1">Standard</button><button data-v="2">Mit AO</button></div></div>
