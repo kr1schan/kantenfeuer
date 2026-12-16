@@ -10,6 +10,7 @@ import { gs } from '../state.js';
 // The grid grows ring by ring around the centre, so the arena can change size without changing what is already there.
 export const PITCH = 10, BLOCK = 6.5; // block spacing and block footprint
 // block spacing and block footprint
+export const LAKES = [[-70, 20, 17], [70, -20, 17]], WATER_Y = -0.3; // x, z, radius of the two lakes of the outdoor map (mirror images)
 export const S_MAX = 35, TS = 150; // largest city arena; half size of the outdoor map
 // 'city' = blocks and alleys, 'land' = hills, mountains, vehicles; anything else names a fixed map (see maps.js)
 export const land = () => gs.mapKind === 'land';
@@ -30,6 +31,8 @@ export const defs = []; // parameters of every box, used to mirror map elements
 // parameters of every box, used to mirror map elements
 export const vehicleDefs = []; // { kind: 'tank' | 'plane', x, z, yaw, team } spawn positions on the outdoor map
 // { kind: 'tank' | 'plane', x, z, yaw, team } spawn positions on the outdoor map
+// decoration without collision: leaves, roots, grass, stones … { parent: box index or -1, x, y, z, w, h, d, ry, c, shadow }
+export const decorDefs = [];
 export const glowDefs = []; // lanterns and lit windows: { parent box, x, y, z, w, h, d, c: [r, g, b], pool: [x, z] | null }
 // lanterns and lit windows: { parent box, x, y, z, w, h, d, c: [r, g, b], pool: [x, z] | null }
 const matCache = new Map();
@@ -111,7 +114,7 @@ export function buildInstances() {
     mesh.castShadow = mesh.receiveShadow = true;
     mesh.frustumCulled = false;
     list.forEach((b, k) => { b.inst = mesh; b.slot = k; mesh.setColorAt(k, _col.setHex(b.color)); });
-    mesh.count = list.length;
+    mesh.count = list.length; mesh.layers.enable(2); // layer 2: what hides glowing things in the mirror image (see fx/extras.js)
     instGroup.add(mesh);
   }
 }
@@ -133,6 +136,7 @@ export function buildTerrain(rnd) {
     const x = -TS + ix * TSTEP, z = -TS + iz * TSTEP;
     let h = Math.max(0, (raw(x, z) + raw(-x, -z)) / 2 - 5) * 2.4;
     for (const [fx, fz, r, bl] of flats) { const t = clamp((Math.hypot(x - fx, z - fz) - r) / bl, 0, 1); h *= t * t * (3 - 2 * t); }
+    for (const [lx, lz, r] of LAKES) { const t = 1 - clamp((Math.hypot(x - lx, z - lz) - r * 0.5) / (r * 0.5 + 9), 0, 1), k = t * t * (3 - 2 * t); h = h * (1 - k) - 1.15 * k * k; } // a shallow basin: waist-deep at most
     const edge = Math.max(Math.abs(x), Math.abs(z)) - 118; // mountains wall the map in
     if (edge > 0) h += (edge / 32) ** 2 * 62 + noise(x * 0.07, z * 0.07) * edge * 0.35;
     heights[iz * TG + ix] = h;

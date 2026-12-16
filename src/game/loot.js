@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { lootBoxGeo, _a, player, ammo, bots, puffs } from '../core.js';
 import { fits, boxes, tintBox, seatBox } from '../world/world.js';
 import { broadcast, fighterById, spatial, banner, profile, RELAY, PID, onXp, setProfile, authority, sendHost } from './session.js';
-import { addSparks, addChunks, dustBurst, dropDecalsOf, refreshGlows, buildRoofMap, clearDecals, smokes, applyAtmosphere } from '../fx/effects.js';
+import { addSparks, addChunks, dustBurst, dropDecalsOf, refreshGlows, refreshDecor, emberRim, buildRoofMap, clearDecals, smokes, applyAtmosphere } from '../fx/effects.js';
 import { tone, noiseBurst } from '../fx/audio.js';
 import { esc, fighters, r2 } from './fighters.js';
 import { $, clamp } from '../util.js';
@@ -13,6 +13,7 @@ import { uTime } from '../render/renderer.js';
 import { buildNav } from '../world/nav.js';
 import { drawMap } from '../ui/hud.js';
 import { setupVehicles } from './vehicles.js';
+import { buildWater } from '../fx/extras.js';
 import { setupConq } from '../modes/conquest.js';
 import { gs } from '../state.js';
 
@@ -103,10 +104,10 @@ export function hitBox(i, dmg, at = null) {
 export function boxDamage(i, dmg, p) { // authority only
   const b = boxes[i];
   if (!b || !(b.hp > 0) || b.dead || b.split) return;
-  if (!p || gs.baseBoxes + MAX_EXTRA < boxes.length) { // no spot known (rammed), or the world is in enough pieces already: the whole thing takes it
   const root = boxes[rootOf(i)];
-    b.hp -= dmg * (b.root === undefined ? 1 : 4);
+  if (!p || gs.baseBoxes + MAX_EXTRA < boxes.length) { // no spot known (rammed), or the world is in enough pieces already: the whole thing takes it
     if (root.solid) return;
+    b.hp -= dmg * (b.root === undefined ? 1 : 4);
     if (b.hp <= 0) worldOp([i]);
     return;
   }
@@ -162,6 +163,7 @@ function cutBox(i, c, quiet) {
   }
   if (b.inst.count + parts.length > b.inst.instanceMatrix.count) return root.solid && ri === i ? undefined : destroyBox(i, quiet); // no room for more pieces of this surface
   rubble(_lo, _hi, b.color, quiet, 0.7);
+  if (!quiet && b.surf !== 'plaster') emberRim(_lo, _hi, clamp((_hi.x - _lo.x) * (_hi.y - _lo.y) * (_hi.z - _lo.z) / 2, 0, 1));
   if (ri === i) { root.split = true; root.pieces = []; } else b.dead = true;
   seatBox(b);
   dropDecalsOf(i);
@@ -206,7 +208,7 @@ export function updateWorld(dt) { // lights, roofs, routes and the map follow a 
   dirtyT -= dt;
   if (!gs.worldDirty || dirtyT > 0) return;
   gs.worldDirty = false; dirtyT = 0.25;
-  refreshGlows();
+  refreshGlows(); refreshDecor();
   buildRoofMap();
   buildNav();
   drawMap();
@@ -214,6 +216,7 @@ export function updateWorld(dt) { // lights, roofs, routes and the map follow a 
 }
 export function onMapBuilt() { // called by buildMap once the world exists
   gs.worldOps = []; gs.worldDirty = false; gs.baseBoxes = boxes.length;
+  buildWater();
   for (const b of boxes) b.hp0 = b.hp;
   drawMap();
   setupLoot();

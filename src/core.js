@@ -3,7 +3,7 @@
 // everything that is only called later lives in the modules next to it.
 import { DEBUG, $, clamp, rand, V3, newSeed } from './util.js';
 import * as THREE from 'three';
-import { pxRatio, scene, vmScene, vmSun, resize, uTime, hemi, sun, vmCamera } from './render/renderer.js';
+import { pxRatio, scene, vmScene, vmSun, resize, uTime, hemi, sun, vmCamera, uCloud, CLOUD_GLSL, withClouds, REFL } from './render/renderer.js';
 import { KINDS, TS, THEMES, worldGroup, instGroup, makeTexture, grey, speckle, loadPbr, SURF_SCALE, SURF_MAT, boxes, S_MAX, floorCv, floorTint, kindOk, mat, unitBox, _m4, _col, groundH, glowDefs } from './world/world.js';
 import { MAP_INFO } from './maps.js';
 import { tracers, sparks, puffGeo, PUFFS, CHUNKS, DECALS, clearDecals, CASINGS, weatherGeo, skyOnly, puddleGroup, smokes } from './fx/effects.js';
@@ -192,11 +192,11 @@ const SURFACE = {
 };
 
 for (const [name, tex] of Object.entries(SURFACE)) {
-  const U = { uTex: { value: tex }, uNor: { value: null }, uArm: { value: null }, uPbr: { value: 0 }, uTile: { value: 0.5 } };
+  const U = { uTex: { value: tex }, uNor: { value: null }, uArm: { value: null }, uPbr: { value: 0 }, uTile: { value: 0.5 }, uPlinth: { value: name === 'wood' || name === 'metal' ? 0 : 1 } };
   loadPbr(name).then((l) => { if (l) { U.uTex.value = l[0]; U.uNor.value = l[1]; U.uArm.value = l[2]; U.uTile.value = SURF_SCALE[name]; U.uPbr.value = 1; } });
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: name === 'metal' ? 0.55 : 0.9, metalness: name === 'metal' ? 0.25 : 0 });
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, U);
+    Object.assign(sh.uniforms, U, { uCloudK: uCloud, uCloudT: uTime });
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWp; varying vec3 vWn; varying vec3 vLocal; varying vec3 vSize;')
       .replace('#include <project_vertex>', `#include <project_vertex>
@@ -207,7 +207,7 @@ for (const [name, tex] of Object.entries(SURFACE)) {
         vWp = (wm * vec4(transformed, 1.0)).xyz; vWn = normal; vLocal = position;
         vSize = vec3(length(wm[0].xyz), length(wm[1].xyz), length(wm[2].xyz));`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D uTex; uniform sampler2D uNor; uniform sampler2D uArm; uniform float uPbr; uniform float uTile; varying vec3 vWp; varying vec3 vWn; varying vec3 vLocal; varying vec3 vSize;')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D uTex; uniform sampler2D uNor; uniform sampler2D uArm; uniform float uPbr; uniform float uTile; uniform float uPlinth; varying vec3 vWp; varying vec3 vWn; varying vec3 vLocal; varying vec3 vSize;\n' + CLOUD_GLSL)
       .replace('#include <map_fragment>', `#include <map_fragment>
         vec3 an = abs(vWn);
         vec2 tuv = an.y > 0.5 ? vWp.xz : an.x > 0.5 ? vWp.zy : vWp.xy;
@@ -218,7 +218,16 @@ for (const [name, tex] of Object.entries(SURFACE)) {
         vec3 ed = (0.5 - abs(vLocal)) * vSize;
         float edge = an.y > 0.5 ? min(ed.x, ed.z) : an.x > 0.5 ? min(ed.y, ed.z) : min(ed.x, ed.y);
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.5 + 0.04, (1.0 - smoothstep(0.02, 0.07, edge)) * 0.6);
-        if (an.y < 0.5) diffuseColor.rgb *= mix(0.68, 1.0, smoothstep(0.0, 0.8, (vLocal.y + 0.5) * vSize.y)); // grime and shade at the foot of every wall`)
+        if (an.y < 0.5) diffuseColor.rgb *= mix(0.68, 1.0, smoothstep(0.0, 0.8, (vLocal.y + 0.5) * vSize.y)); // grime and shade at the foot of every wall
+        float stain = texture2D(uTex, tuv * 0.061 + 0.37).r * 0.6 + texture2D(uTex, tuv * 0.19 + 0.11).r * 0.4; // big soft patches: no wall is one flat colour
+        diffuseColor.rgb *= mix(0.8, 1.12, smoothstep(0.25, 0.8, stain));
+        if (an.y < 0.5) {
+          float top = (0.5 - vLocal.y) * vSize.y, run = texture2D(uTex, vec2((an.x > 0.5 ? vWp.z : vWp.x) * 0.9, 0.3)).r; // rain streaks running down from the top edge
+          diffuseColor.rgb *= 1.0 - 0.22 * smoothstep(0.45, 0.9, run) * (1.0 - smoothstep(0.0, 1.6 + run * 1.4, top)) * step(1.5, vSize.y);
+          float bottom = vWp.y - (vLocal.y + 0.5) * vSize.y; // a plinth where masonry stands on the ground
+          if (uPlinth > 0.5 && abs(bottom) < 0.06) { diffuseColor.rgb *= mix(1.0, 0.74, 1.0 - smoothstep(0.235, 0.25, vWp.y)); diffuseColor.rgb += 0.07 * (1.0 - smoothstep(0.0, 0.014, abs(vWp.y - 0.262))); }
+        } else diffuseColor.rgb *= mix(0.78, 1.0, smoothstep(0.0, 0.4, edge)); // dirt gathers along the edges of roofs and decks
+        diffuseColor.rgb *= cloudShade(vWp.xz);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         { // relief: from the normal map, or (until it is loaded) straight from the painted texture
           vec3 du = an.y > 0.5 ? vec3(1.0, 0.0, 0.0) : an.x > 0.5 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
@@ -245,6 +254,7 @@ floorTex.repeat.set((S_MAX * 2 + 2) / 5, (S_MAX * 2 + 2) / 5);
 floorTex.colorSpace = THREE.SRGBColorSpace;
 floorTex.anisotropy = 8;
 export const floor = new THREE.Mesh(new THREE.PlaneGeometry(S_MAX * 2 + 2, S_MAX * 2 + 2), new THREE.MeshStandardMaterial({ map: floorTex, bumpMap: floorTex, bumpScale: 1.4, roughness: 0.95 }));
+withClouds(floor.material, '', {}, REFL.uReflK); // the wet floor mirrors lanterns, tracers and explosions
 floor.rotation.x = -Math.PI / 2;
 floor.receiveShadow = true;
 scene.add(floor);
@@ -255,7 +265,8 @@ terrainGeo.rotateX(-Math.PI / 2);
 terrainGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(TG * TG * 3), 3));
 const groundTex = makeTexture(256, (g, n) => { g.fillStyle = grey(225); g.fillRect(0, 0, n, n); speckle(g, 5000, n, 150, 255, 0.35); });
 groundTex.repeat.set(70, 70);
-export const terrainMesh = new THREE.Mesh(terrainGeo, new THREE.MeshStandardMaterial({ vertexColors: true, map: groundTex, bumpMap: groundTex, bumpScale: 2.2, roughness: 0.95 }));
+export const terrainMesh = new THREE.Mesh(terrainGeo, withClouds(new THREE.MeshStandardMaterial({ vertexColors: true, map: groundTex, bumpMap: groundTex, bumpScale: 2.2, roughness: 0.95 })));
+terrainMesh.layers.enable(2);
 terrainMesh.receiveShadow = true;
 terrainMesh.visible = false;
 scene.add(terrainMesh);
@@ -321,6 +332,7 @@ gs.master = null;
   for (let i = 0; i < 48; i++) {
     const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xffe9a8, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
     m.visible = false; scene.add(m);
+    m.layers.enable(1); // glows: shows in the mirror image of wet floors
     tracers.push({ mesh: m, life: 0, max: 0.08 });
   }
 }
@@ -475,12 +487,18 @@ puffGeo.setAttribute('iSize', new THREE.InstancedBufferAttribute(puffSize, 1));
 puffGeo.instanceCount = PUFFS;
 const puffMesh = new THREE.Mesh(puffGeo, new THREE.ShaderMaterial({
   transparent: true, depthWrite: false, fog: false,
-  vertexShader: `attribute vec3 iPos; attribute vec4 iCol; attribute float iSize; varying vec2 vUv; varying vec4 vCol;
-    void main(){ vUv = uv; vCol = iCol; vec4 mv = viewMatrix * vec4(iPos, 1.0); mv.xy += position.xy * iSize; gl_Position = projectionMatrix * mv; }`,
-  fragmentShader: `varying vec2 vUv; varying vec4 vCol;
-    void main(){ float a = smoothstep(1.0, 0.2, length(vUv - 0.5) * 2.0) * vCol.a; if (a < 0.004) discard; gl_FragColor = vec4(vCol.rgb, a); }`,
+  // soft particles: a puff fades out where it meets the floor, and (with the depth picture of the occlusion pass, one frame old) where it meets a wall
+  uniforms: { tDepth: { value: null }, uSoft: { value: 0 }, uFloor: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) }, uNear: { value: 0.1 }, uFar: { value: 1000 } },
+  vertexShader: `attribute vec3 iPos; attribute vec4 iCol; attribute float iSize; varying vec2 vUv; varying vec4 vCol; varying float vZ; varying float vSize; varying float vY;
+    void main(){ vUv = uv; vCol = iCol; vec4 mv = viewMatrix * vec4(iPos, 1.0); mv.xy += position.xy * iSize; vZ = mv.z; vSize = iSize; vY = iPos.y + position.y * iSize; gl_Position = projectionMatrix * mv; }`,
+  fragmentShader: `uniform sampler2D tDepth; uniform float uSoft, uFloor, uNear, uFar; uniform vec2 uRes; varying vec2 vUv; varying vec4 vCol; varying float vZ; varying float vSize; varying float vY;
+    void main(){ float a = smoothstep(1.0, 0.2, length(vUv - 0.5) * 2.0) * vCol.a;
+      if (uFloor > 0.5) a *= smoothstep(0.0, vSize * 0.3, vY);
+      if (uSoft > 0.5) { float d = texture2D(tDepth, gl_FragCoord.xy / uRes).x, z = uNear * uFar / ((uFar - uNear) * d - uFar); a *= clamp((vZ - z) / (vSize * 0.45), 0.0, 1.0); }
+      if (a < 0.004) discard; gl_FragColor = vec4(vCol.rgb, a); }`,
 }));
 puffMesh.frustumCulled = false;
+export const puffUniforms = puffMesh.material.uniforms;
 puffMesh.renderOrder = 5;
 scene.add(puffMesh);
 export const puffs = Array.from({ length: PUFFS }, () => ({ life: 0, max: 1, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, s0: 1, s1: 1, r: 1, g: 1, b: 1, a: 1 }));
@@ -854,9 +872,11 @@ vmPass.clearDepth = true;
 export const lensPass = new ShaderPass({
   uniforms: { tDiffuse: { value: null }, uTime, uHit: { value: 0 }, uSpeed: { value: 0 }, uDead: { value: 0 }, uLow: { value: 0 },
     uShockPos: { value: new THREE.Vector2(0.5, 0.5) }, uShockT: { value: 1 }, uShockAmp: { value: 0 }, uAspect: { value: 1 },
-    uSun: { value: new THREE.Vector2(0.5, 0.5) }, uSunAmp: { value: 0 } },
+    uSun: { value: new THREE.Vector2(0.5, 0.5) }, uSunAmp: { value: 0 },
+    uHeat: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) }, // x, y on screen, strength, radius
+    uLift: { value: new THREE.Vector3() }, uGain: { value: new THREE.Vector3(1, 1, 1) }, uContrast: { value: 1 }, uSat: { value: 1.03 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime, uHit, uSpeed, uDead, uLow, uShockT, uShockAmp, uAspect, uSunAmp; uniform vec2 uShockPos, uSun; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime, uHit, uSpeed, uDead, uLow, uShockT, uShockAmp, uAspect, uSunAmp; uniform vec2 uShockPos, uSun; uniform vec4 uHeat[4]; uniform vec3 uLift, uGain; uniform float uContrast, uSat; varying vec2 vUv;
     float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
     void main(){
       vec2 base = vUv;
@@ -864,6 +884,12 @@ export const lensPass = new ShaderPass({
         vec2 d = vUv - uShockPos; d.x *= uAspect;
         float w = smoothstep(0.1, 0.0, abs(length(d) - uShockT * 0.8)) * (1.0 - uShockT) * uShockAmp;
         base += normalize(d + 1e-5) * w * 0.05;
+      }
+      for (int i = 0; i < 4; i++) { // hot air: the picture wobbles and rises over fires, blasts and a hot barrel
+        if (uHeat[i].z <= 0.0) continue;
+        vec2 d = vUv - uHeat[i].xy; d.x *= uAspect; d.y = d.y > 0.0 ? d.y * 0.55 : d.y * 1.3; // the column reaches upwards
+        float f = smoothstep(uHeat[i].w, 0.0, length(d)) * uHeat[i].z;
+        base += vec2(sin(vUv.y * 110.0 - uTime * 11.0 + vUv.x * 37.0), cos(vUv.y * 83.0 - uTime * 8.0 + vUv.x * 21.0) * 0.6) * f * 0.0045;
       }
       vec2 c = base - 0.5;
       float r2 = dot(c, c);
@@ -887,7 +913,12 @@ export const lensPass = new ShaderPass({
         for (int i = 0; i < 20; i++) { sp += stepv; rays += clamp(texture2D(tDiffuse, sp).rgb - 2.1, 0.0, 3.0) * wgt; wgt *= 0.94; }
         col += rays * uSunAmp * 0.035;
       }
-      col = mix(vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))), col, 1.03); // a touch more colour
+      { // the mood of the map: tinted shadows, tinted lights, contrast around mid grey, saturation
+        float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
+        col = col * uGain + uLift * (1.0 - smoothstep(0.0, 0.5, lum));
+        col = (col - 0.18) * uContrast + 0.18;
+        col = max(mix(vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))), col, uSat), 0.0);
+      }
       col *= 1.0 - r2 * (0.5 + uLow * 0.7);
       col += vec3(1.0, 0.8, 0.55) * uShockAmp * pow(1.0 - uShockT, 10.0) * 0.32;
       col += (hash(vUv * 900.0 + fract(uTime) * 31.0) - 0.5) * 0.012;

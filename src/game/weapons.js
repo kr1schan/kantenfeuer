@@ -7,7 +7,8 @@ import { input } from '../ui/input.js';
 import { tone, noiseBurst, sfxShot, sfxWhoosh, sfxBoom } from '../fx/audio.js';
 import { refreshWeaponHud } from '../ui/hud.js';
 import { tac, hasItem } from '../modes/tactical.js';
-import { muzzleLight, dustBurst, addTracer, addSparks, addDecal, ejectCasing, addPuff, smokeCloud, flashBang } from '../fx/effects.js';
+import { addStreak } from '../fx/extras.js';
+import { muzzleLight, dustBurst, addTracer, addSparks, addDecal, ejectCasing, addPuff, smokeCloud, flashBang, addHeat, addEmber } from '../fx/effects.js';
 import { lerp, rand, clamp, $, V3 } from '../util.js';
 import { rayWorld, rayFighter, _lo } from '../world/physics.js';
 import { fighters, r2, mate } from './fighters.js';
@@ -277,6 +278,7 @@ function playerShoot(w) {
   input.fresh = false;
   const moving = Math.hypot(player.vel.x, player.vel.z) > 2.5;
   const ck = w.charge ? gs.charge : 0; // how far the revolver is wound up
+  gs.gunHeat = Math.min(1.2, (gs.gunHeat || 0) + (w.auto ? 0.07 : 0.2)); // sustained fire makes the air over the barrel shimmer
   const spread = (lerp(w.spread, w.adsSpread, gs.ads) + (moving && !tal(0, 3) ? 0.008 * (1 - gs.ads * 0.6) : 0) + (player.onGround ? 0 : 0.02)) * (hasItem(player, 1) ? 0.5 : 1) * (tal(0, 1) ? 0.85 : 1) * (leg(0) ? 0.75 : 1) * (1 - ck * 0.6);
   const quiet = hasItem(player, 2) && w.pellets === 1; // no silencer for the shotgun
   const muzzle = _a.set(0.2 * (1 - gs.ads), -0.14, -0.7).applyQuaternion(camera.quaternion).add(camera.position).clone();
@@ -424,7 +426,9 @@ export function spawnProj(kind, owner, p, v, mine) {
   }
   g.position.copy(p);
   scene.add(g);
-  projs.push({ kind, owner, mine, mesh: g, pos: p.clone(), vel: v.clone(), life: { k: 5, g: 2.3, s: 1.5, f: 1.4, t: 5, b: 9, r: 6, p: 2.2, u: 3 }[kind], stuck: false, acc: 0, spin: 0, age: 0, tick: 0, bounces: 0, bx: kind === 'u' ? 0.85 : 0.45, by: kind === 'u' ? 0.8 : 0.38, fr: kind === 'u' ? 0.97 : 0.8 });
+  const pr = { mesh: g, pos: p.clone(), vel: v.clone(), stuck: false };
+  if ('rtbup'.includes(kind)) addStreak(pr, kind === 'r' || kind === 't', kind === 't' ? 0.2 : kind === 'b' ? 0.3 : 0.13);
+  projs.push({ streak: pr.streak, kind, owner, mine, mesh: g, pos: p.clone(), vel: v.clone(), life: { k: 5, g: 2.3, s: 1.5, f: 1.4, t: 5, b: 9, r: 6, p: 2.2, u: 3 }[kind], stuck: false, acc: 0, spin: 0, age: 0, tick: 0, bounces: 0, bx: kind === 'u' ? 0.85 : 0.45, by: kind === 'u' ? 0.8 : 0.38, fr: kind === 'u' ? 0.97 : 0.8 });
 }
 export function clearProjs() { for (const p of projs) scene.remove(p.mesh); projs.length = 0; }
 const NADE_R = 7.5, NR = 0.14;
@@ -462,6 +466,8 @@ export function explode(pos, owner, mine, big = null) { // big: tank shell or bo
   const sp = spatial(pos.x, pos.z, 75), d3 = camera.position.distanceTo(pos);
   if (soft) { addSparks(pos, soft, 9, 1.6, 1.3); tone(rand(600, 800), 1500, 0.06, sp.vol * 0.22, 'sine'); } // a bubble just goes plop
   else {
+  addHeat(pos, 1, 3.2, blastR * 0.8); // hot air hangs over the spot, glowing bits rain down around it
+  for (let k = 0; k < 14; k++) { const a = rand(0, 6.3), r = rand(0.3, blastR * 0.45); addEmber(pos.x + Math.sin(a) * r, Math.max(groundH(pos.x + Math.sin(a) * r, pos.z + Math.cos(a) * r) + 0.04, pos.y - rand(0, 1.2)), pos.z + Math.cos(a) * r, rand(0.06, 0.14), rand(2, 5)); }
   sfxBoom(sp.vol * 0.9, sp.pan);
   gs.camShake = Math.min(1.8, gs.camShake + clamp(1 - d3 / 28, 0, 1) * 1.8);
   const ball = new THREE.Mesh(boomGeo.ball, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
@@ -471,6 +477,7 @@ export function explode(pos, owner, mine, big = null) { // big: tank shell or bo
   scene.add(ball, ring);
   const light = boomLights[booms.length % boomLights.length];
   light.position.copy(pos); light.position.y += 0.6;
+  ball.layers.enable(1); ring.layers.enable(1); // glows: mirrored by wet floors and water
   booms.push({ ball, ring, light, t: 0 });
   addSparks(pos, 0xffb060, 34, 3, 2.6);
   for (let i = 0; i < 8; i++) addPuff(pos.x + rand(-1, 1), pos.y + rand(0.2, 1.4), pos.z + rand(-1, 1), rand(-1, 1), rand(0.8, 2.2), rand(-1, 1), 1.2, rand(2.6, 4), rand(1.6, 2.8), 0x2a2622, 0.6);

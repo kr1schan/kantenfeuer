@@ -2,12 +2,13 @@
 import { rand, clamp, lerp, $ } from '../util.js';
 import * as THREE from 'three';
 import { puffs, puffSize, puffPos, puffCol, chunks, chunkMesh, decalMesh, decalBox, _b, casings, camera, player, casingMesh, gunLights, otherFlashes, _o, _d, bots, _a, roofData, ROOF_N, roofTex, blocked, poolMat, weather, weatherMat, fogMat, pmrem } from '../core.js';
-import { _col, groundH, _m4, boxes, land, S_MAX, glowDefs, unitBox } from '../world/world.js';
+import { _col, groundH, _m4, boxes, land, S_MAX, glowDefs, decorDefs, unitBox } from '../world/world.js';
 import { noiseBurst, tone } from './audio.js';
 import { spatial, authority } from '../game/session.js';
 import { rayWorld, EYE } from '../world/physics.js';
 import { cellOf } from '../world/nav.js';
-import { scene, vmScene } from '../render/renderer.js';
+import { scene, vmScene, uTime, uCloud, withClouds, REFL } from '../render/renderer.js';
+import { buildCones, refreshCones, maskWorld } from './extras.js';
 import { gs } from '../state.js';
 
 export const tracers = [];
@@ -234,6 +235,7 @@ export function buildRoofMap() { // per square metre: how high is the lowest thi
 export const skyOnly = new THREE.Scene();
 let skyEnv = null;
 const puddleMat = new THREE.MeshStandardMaterial({ color: 0x1b2634, metalness: 1, roughness: 0.07, envMapIntensity: 1.6, transparent: true, opacity: 0.9, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+withClouds(puddleMat, '', {}, 1.6);
 export const puddleGroup = new THREE.Group(), puddleGeo = new THREE.CircleGeometry(1, 22);
 export function makePuddles(on) {
   puddleGroup.clear();
@@ -257,10 +259,67 @@ export function buildGlows() {
   const lamps = glowDefs.filter((g) => g.pool);
   glowBoxes = new THREE.InstancedMesh(unitBox, glowMat, Math.max(glowDefs.length, 1));
   glowPools = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), poolMat, Math.max(lamps.length, 1));
-  glowBoxes.frustumCulled = glowPools.frustumCulled = false; glowPools.renderOrder = 3;
+  glowBoxes.frustumCulled = glowPools.frustumCulled = false; glowPools.renderOrder = 3; glowBoxes.layers.enable(1);
   glowDefs.forEach((g, i) => glowBoxes.setColorAt(i, _col.setRGB(g.c[0], g.c[1], g.c[2])));
   lamps.forEach((g, i) => { g.poolSlot = i; glowPools.setColorAt(i, _col.setRGB(g.c[0] * 0.16, g.c[1] * 0.16, g.c[2] * 0.16)); });
   scene.add(glowBoxes, glowPools);
+  buildCones(); maskWorld();
+}
+// ---- decoration: leaves, roots, grass, stones, litter. Two instanced meshes (one throws shadows), nothing collides
+let decor = [];
+// wind: blades bend from the root (aSway 1), foliage drifts as a whole (aSway below 1); gusts travel across the map
+const decorMat = withClouds(new THREE.MeshStandardMaterial({ roughness: 0.92, flatShading: true }), `{
+    float ph = mvPosition.x * 0.31 + mvPosition.z * 0.23, gust = sin(uCloudT * 1.6 + ph) * 0.6 + sin(uCloudT * 2.9 + ph * 2.1) * 0.4 + sin(uCloudT * 0.5 + ph * 0.2) * 0.7;
+    mvPosition.xz += vec2(0.85, 0.5) * gust * aSway * (aSway > 0.99 ? position.y + 0.5 : 1.0) * 0.13;
+  }`);
+const decorGeo = new THREE.BoxGeometry(1, 1, 1);
+const _dq = new THREE.Quaternion(), _dy = new THREE.Vector3(0, 1, 0), _dp = new THREE.Vector3(), _ds = new THREE.Vector3();
+export function buildDecor() {
+  for (const m of decor) { scene.remove(m); m.geometry.dispose(); m.dispose(); }
+  decor = [true, false].map((shadow) => {
+    const list = decorDefs.filter((d) => !!d.shadow === shadow), sway = new Float32Array(Math.max(list.length, 1)), geo = decorGeo.clone(), m = new THREE.InstancedMesh(geo, decorMat, Math.max(list.length, 1));
+    list.forEach((d, i) => { const b = d.parent < 0 ? null : boxes[d.parent], green = ((d.c >> 8) & 255) > (d.c & 255) * 1.25; sway[i] = Math.min(d.w, d.d) <= 0.06 && d.h > 0.1 ? 1 : b && b.surf === 'plaster' ? 0.32 : green && d.h > 0.4 && d.parent < 0 ? 0.2 : b && b.surf === 'wood' && d.c !== b.color ? 0.25 : 0; });
+    geo.setAttribute('aSway', new THREE.InstancedBufferAttribute(sway, 1));
+    m.castShadow = shadow; m.receiveShadow = true; m.frustumCulled = false; m.userData.list = list;
+    m.setColorAt(0, _col.setHex(0xffffff)); m.visible = list.length > 0;
+    list.forEach((d, i) => m.setColorAt(i, _col.setHex(d.c)));
+    scene.add(m);
+    return m;
+  });
+  refreshDecor();
+}
+export function refreshDecor() { // leaves go with their tree; nothing shows outside the arena
+  for (const m of decor) {
+    m.userData.list.forEach((d, i) => {
+      const b = d.parent < 0 ? null : boxes[d.parent], on = (b ? !b.dead && !b.off && !b.split : true) && (land() || Math.max(Math.abs(d.x), Math.abs(d.z)) < gs.S - 0.1);
+      m.setMatrixAt(i, _m4.compose(_dp.set(d.x, d.y, d.z), _dq.setFromAxisAngle(_dy, d.ry), on ? _ds.set(d.w, d.h, d.d) : _ds.set(0, 0, 0)));
+    });
+    m.instanceMatrix.needsUpdate = true;
+    if (m.instanceColor) m.instanceColor.needsUpdate = true;
+  }
+  groundShade(); refreshCones();
+}
+// ---- where walls meet the floor: a soft dark seam, painted from the footprints of everything that stands on the ground
+const shadeCv = document.createElement('canvas'); shadeCv.width = shadeCv.height = 1024;
+const shadeTex = new THREE.CanvasTexture(shadeCv);
+export const shadePlane = new THREE.Mesh(new THREE.PlaneGeometry(S_MAX * 2, S_MAX * 2), new THREE.MeshBasicMaterial({ color: 0x05060c, alphaMap: shadeTex, transparent: true, opacity: 0.62, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }));
+shadePlane.rotation.x = -Math.PI / 2; shadePlane.position.y = 0.008; shadePlane.renderOrder = 1;
+const shadeSmall = [110, 420].map((n) => { const c = document.createElement('canvas'); c.width = c.height = n; return c; });
+export function groundShade() {
+  if (!shadePlane.parent) scene.add(shadePlane);
+  shadePlane.visible = !land();
+  if (land()) return;
+  const g = shadeCv.getContext('2d');
+  g.globalAlpha = 1; g.fillStyle = '#000'; g.fillRect(0, 0, 1024, 1024);
+  [[0.55, 0.55], [0.1, 0.8]].forEach(([grow, alpha], n) => { // a wide soft halo and a tight dark line right at the wall: painted small and scaled up, which blurs them
+    const c = shadeSmall[n], q = c.getContext('2d'), k = c.width / (S_MAX * 2);
+    q.fillStyle = '#000'; q.fillRect(0, 0, c.width, c.width); q.fillStyle = '#fff';
+    for (let i = 1; i < boxes.length; i++) { const b = boxes[i]; if (b.max.y < -100 || b.min.y > 0.3 || b.max.y < 0.4) continue; q.fillRect((b.min.x + S_MAX - grow) * k, (b.min.z + S_MAX - grow) * k, (b.max.x - b.min.x + grow * 2) * k, (b.max.z - b.min.z + grow * 2) * k); }
+    g.globalAlpha = alpha; g.globalCompositeOperation = n ? 'lighten' : 'source-over'; g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+    g.drawImage(c, 0, 0, 1024, 1024);
+  });
+  g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+  shadeTex.needsUpdate = true;
 }
 export function refreshGlows() { // a light goes out with the wall it hangs on
   if (!glowBoxes) return;
@@ -289,11 +348,63 @@ export function applyAtmosphere() {
   scene.environment = vmScene.environment = skyEnv.texture;
   scene.environmentIntensity = 0.42; vmScene.environmentIntensity = 0.35;
   gs.sunRays = gs.COL.rays;
+  REFL.uReflK.value = show ? (land() ? 1 : clamp(1.2 - gs.COL.wet, 0.12, 0.95)) : 0; // rain makes the floor a mirror, dry dust hardly at all
+  uCloud.value = clamp(gs.COL.cloud * 0.8, 0.12, 0.42) * (gs.COL.stars > 0 ? 0.6 : 1) * (show ? 1 : 0); // cloud shadows are fainter at night
+  gs.grade = (land() && gs.COL.weather !== 'snow' ? [[0.0, 0.012, 0.02], [1.03, 1.02, 0.97], 1.07, 1.16] : GRADES[gs.COL.weather]) || GRADES.ash;
   makePuddles(gs.COL.weather === 'rain' && !land());
   buildRoofMap();
 }
+// ---- embers: the rim of a fresh hole glows and cools, blasts leave glowing bits
+const EMBERS = 220, embers = Array.from({ length: EMBERS }, () => ({ x: 0, y: 0, z: 0, s: 0, life: 0, dur: 1, seed: 0, vy: 0 }));
+const emberMesh = new THREE.InstancedMesh(unitBox, new THREE.MeshBasicMaterial({ fog: false }), EMBERS);
+emberMesh.frustumCulled = false; emberMesh.layers.enable(1);
+for (let i = 0; i < EMBERS; i++) { emberMesh.setMatrixAt(i, _m4.makeScale(0, 0, 0)); emberMesh.setColorAt(i, _col.setRGB(0, 0, 0)); }
+let emberIdx = 0, emberLive = 0;
+export function addEmber(x, y, z, s, dur, vy = 0) {
+  if (!emberMesh.parent) scene.add(emberMesh);
+  const e = embers[emberIdx = (emberIdx + 1) % EMBERS];
+  e.x = x; e.y = y; e.z = z; e.s = s; e.life = e.dur = dur; e.seed = Math.random() * 9; e.vy = vy;
+  emberLive = Math.max(emberLive, dur + 0.1);
+}
+export function emberRim(min, max, heat) { // along the edges of a cuboid that was just shot out
+  const n = clamp(Math.round(6 + heat * 10), 6, 22), ax = ['x', 'y', 'z'], p = {};
+  for (let k = 0; k < n; k++) {
+    const a = (Math.random() * 3) | 0;
+    for (let j = 0; j < 3; j++) p[ax[j]] = j === a ? rand(min[ax[j]], max[ax[j]]) : Math.random() < 0.5 ? min[ax[j]] : max[ax[j]];
+    addEmber(p.x, p.y, p.z, rand(0.05, 0.11) * (1 + heat * 0.5), rand(1.2, 2.4) * (1 + heat * 1.6));
+  }
+}
+function updateEmbers(dt) {
+  if (emberLive <= 0) return;
+  emberLive -= dt;
+  for (let i = 0; i < EMBERS; i++) {
+    const e = embers[i];
+    if (e.life <= 0) continue;
+    e.life -= dt; e.y += e.vy * dt;
+    const k = Math.max(0, e.life / e.dur), fl = 0.75 + 0.25 * Math.sin(uTime.value * 23 + e.seed * 7); // white-yellow, then orange, then a dull red
+    emberMesh.setColorAt(i, _col.setRGB(5.5 * k * fl, 3.2 * k * k * fl, 1.4 * k * k * k * k * fl));
+    emberMesh.setMatrixAt(i, _m4.makeScale(e.life > 0 ? e.s : 0, e.life > 0 ? e.s : 0, e.life > 0 ? e.s : 0).setPosition(e.x, e.y, e.z));
+  }
+  emberMesh.instanceMatrix.needsUpdate = true; emberMesh.instanceColor.needsUpdate = true;
+}
+// ---- hot air: spots in the world over which the picture shimmers (see the lens pass)
+const heats = Array.from({ length: 8 }, () => ({ p: new THREE.Vector3(), life: 0, dur: 1, amp: 0, r: 1 }));
+let heatIdx = 0;
+export function addHeat(pos, amp, dur, r = 3) { const h = heats[heatIdx = (heatIdx + 1) % heats.length]; h.p.copy(pos); h.life = h.dur = dur; h.amp = amp; h.r = r; }
+const _hp = new THREE.Vector3();
+export function heatUniforms(list, dt, barrel) { // the four strongest spots in view go to the shader; barrel: the player's own gun, hot from firing
+  let n = 0;
+  const pick = [];
+  for (const h of heats) { if (h.life <= 0) continue; h.life -= dt; const d = camera.position.distanceTo(h.p); _hp.copy(h.p).project(camera); if (_hp.z < 1 && d < 90) pick.push([h.amp * (h.life / h.dur) * clamp(1.4 - d / 70, 0, 1), _hp.x * 0.5 + 0.5, _hp.y * 0.5 + 0.5, h.r / Math.max(d, 2) * 0.9]); }
+  pick.sort((a, b) => b[0] - a[0]);
+  if (barrel > 0.02) list[n++].set(0.64, 0.4, barrel, 0.16);
+  for (const q of pick) { if (n >= 4) break; list[n++].set(q[1], q[2], q[0], q[3]); }
+  while (n < 4) list[n++].set(0, 0, 0, 0);
+}
+// ---- the mood of each kind of weather: [shadow tint], [light tint], contrast, saturation
+export const GRADES = { dust: [[0.02, 0.008, -0.004], [1.04, 1.0, 0.95], 1.06, 1.05], ash: [[0.02, -0.004, 0.03], [1.06, 0.97, 0.98], 1.08, 1.08], rain: [[-0.012, 0.008, 0.03], [0.93, 1.0, 1.07], 1.1, 0.92], snow: [[0.0, 0.008, 0.03], [1.0, 1.01, 1.05], 1.03, 0.9] };
 export function updateFx(dt) {
-  updatePuffs(dt); updateChunks(dt); updateCasings(dt);
+  updatePuffs(dt); updateChunks(dt); updateCasings(dt); updateEmbers(dt);
   for (const l of gunLights) if (l.intensity > 0) l.intensity = l.intensity < 0.5 ? 0 : l.intensity * Math.exp(-38 * dt);
   for (const m of otherFlashes) if (m.visible && (m.userData.t -= dt) <= 0) m.visible = false;
   for (let i = smokes.length - 1; i >= 0; i--) {

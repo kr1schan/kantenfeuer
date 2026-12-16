@@ -51,6 +51,7 @@ function rider(parent, x, y, z, tc, seated) { // a block figure that shows while
   if (seated) { vbox(d, 0.18, 0.18, 0.5, -0.13, 0.02, -0.26, 0x23262f); vbox(d, 0.18, 0.18, 0.5, 0.13, 0.02, -0.26, 0x23262f); } else { vbox(d, 0.18, 0.5, 0.2, -0.13, -0.24, 0, 0x23262f); vbox(d, 0.18, 0.5, 0.2, 0.13, -0.24, 0, 0x23262f); }
   return d;
 }
+const propGeo = new THREE.RingGeometry(0.2, 1.3, 28), propMat = new THREE.MeshBasicMaterial({ color: 0x1a1c22, transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false });
 function makeVehicle(def, i) {
   const g = new THREE.Group();
   g.rotation.order = 'YXZ';
@@ -135,6 +136,7 @@ function makeVehicle(def, i) {
     v.prop = new THREE.Group(); v.prop.position.set(0, 1.3, -2.95); g.add(v.prop);
     vbox(v.prop, 2.5, 0.2, 0.06, 0, 0, 0, dark); vbox(v.prop, 0.2, 2.5, 0.06, 0, 0, 0, dark); vbox(v.prop, 0.34, 0.34, 0.4, 0, 0, -0.1, tc);
     fuse(v.prop);
+    v.propDisc = new THREE.Mesh(propGeo, propMat); v.propDisc.position.set(0, 1.3, -3.02); v.propDisc.visible = false; g.add(v.propDisc); // at speed the blades blur into a disc
   }
   fuse(g); if (v.turret) { fuse(v.turret); fuse(v.gun); }
   for (const d of v.dummies) fuse(d);
@@ -430,7 +432,7 @@ export function updateVehicles(dt) {
     v.group.position.copy(v.pos);
     v.group.rotation.set(v.pitch, v.yaw, v.roll);
     if (v.turret) { v.turret.rotation.y = v.tyaw - v.yaw; v.gun.rotation.x = v.gpitch - v.pitch; }
-    if (v.prop && v.driver) v.prop.rotation.z += dt * 40;
+    if (v.prop) { const fast = !!v.driver && (v.air || Math.abs(v.speed) > 4); if (v.driver) v.prop.rotation.z += dt * 40; v.propDisc.visible = fast; v.prop.visible = !fast || Math.sin(v.prop.rotation.z * 3) > 0.6; } // a blade flashes through the disc now and then
     if (v.kind === 'jeep') { const g = v.gunner || v.driver; if (g && g !== player) { v.tyaw = g.yaw; v.gpitch = g.pitch || 0; } else if (!g) { v.tyaw = v.yaw; v.gpitch = 0; } v.turret.rotation.y = v.tyaw - v.yaw; v.gun.rotation.x = v.gpitch - v.pitch; }
     if (v.dummies[0]) v.dummies[0].visible = !!v.driver;
     if (v.dummies[1]) v.dummies[1].visible = !!v.gunner;

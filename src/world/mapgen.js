@@ -1,9 +1,9 @@
 // Map generator: random city, outdoor map and the fixed maps drawn in maps.js.
-import { worldGroup, boxes, defs, glowDefs, vehicleDefs, fixedMap, applyTheme, THEMES, NAME_A, NAME_B, addBox, land, buildTerrain, PITCH, BLOCK, groundH, slopeAt, buildInstances, sizes, fits, seatBox } from './world.js';
+import { worldGroup, boxes, defs, glowDefs, decorDefs, vehicleDefs, fixedMap, applyTheme, THEMES, NAME_A, NAME_B, addBox, land, buildTerrain, PITCH, BLOCK, groundH, slopeAt, buildInstances, sizes, fits, seatBox } from './world.js';
 import { floor, terrainMesh, PAD_G, beamMat, blocked, prev } from '../core.js';
 import { clamp } from '../util.js';
 import { MAP_CELL } from '../maps.js';
-import { buildGlows, refreshGlows } from '../fx/effects.js';
+import { buildGlows, refreshGlows, buildDecor, refreshDecor } from '../fx/effects.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as THREE from 'three';
 import { buildNav, flood, freeCell, cellOf, cellCenter } from './nav.js';
@@ -23,7 +23,7 @@ function generate(seed) {
   const R = (a, b) => a + rnd() * (b - a), RI = (a, b) => Math.floor(R(a, b + 1)), coin = (p = 0.5) => rnd() < p;
   const pickOf = (list) => list[RI(0, list.length - 1)];
   for (const o of [...worldGroup.children]) { worldGroup.remove(o); o.geometry.dispose(); }
-  boxes.length = 1; defs.length = 0; glowDefs.length = 0; vehicleDefs.length = 0; gs.lootSpots = []; gs.allPads = []; gs.curExt = 0;
+  boxes.length = 1; defs.length = 0; glowDefs.length = 0; decorDefs.length = 0; vehicleDefs.length = 0; gs.lootSpots = []; gs.allPads = []; gs.curExt = 0;
   const padDefs = [];
   const WARM = [1.7, 1.12, 0.5], COOL = [0.6, 1.25, 1.6];
   const glow = (parent, x, y, z, w, h, d, c, pool = null) => glowDefs.push({ parent, x, y, z, w, h, d, c, pool });
@@ -31,17 +31,20 @@ function generate(seed) {
   applyTheme(fixed ? (typeof fixed.theme === 'number' ? THEMES[fixed.theme] : fixed.theme) : THEMES[RI(0, THEMES.length - 1)]);
   gs.mapName = fixed ? fixed.name : NAME_A[RI(0, NAME_A.length - 1)] + NAME_B[RI(0, NAME_B.length - 1)];
   for (let k = 0; k < 4; k++) boxes[addBox(0, 0, 1, 1, 8, 0, gs.COL.wall, 0, null, 'concrete')].hide = land(); // outer walls, positioned by setSize
+  const deco = (parent, x, y, z, w, h, d, c, ry = 0, shadow = false) => decorDefs.push({ parent, x, y, z, w, h, d, c, ry, shadow });
+  const shade = (c, k) => (Math.min(255, ((c >> 16) & 255) * k) << 16) | (Math.min(255, ((c >> 8) & 255) * k) << 8) | Math.min(255, (c & 255) * k);
   const MR = land() ? 1 : 3; // rings of blocks: the outdoor map only has a small village in the middle
   floor.visible = !land(); terrainMesh.visible = land();
   if (land()) buildTerrain(rnd);
 
   // build an element and its point-mirrored twin, which keeps the map fair
   const sym = (ring, build) => {
-    const b0 = defs.length, p0 = padDefs.length, l0 = gs.lootSpots.length, g0 = glowDefs.length, v0 = vehicleDefs.length;
+    const b0 = defs.length, p0 = padDefs.length, l0 = gs.lootSpots.length, g0 = glowDefs.length, v0 = vehicleDefs.length, d0 = decorDefs.length;
     gs.curExt = ring * 10;
     build();
     const added = defs.length - b0;
     for (let i = v0, n = vehicleDefs.length; i < n; i++) { const v = vehicleDefs[i]; vehicleDefs.push({ kind: v.kind, x: -v.x, z: -v.z, yaw: v.yaw + Math.PI, team: 1 - v.team }); }
+    for (let i = d0, n = decorDefs.length; i < n; i++) { const d = decorDefs[i]; decorDefs.push({ ...d, parent: d.parent < 0 ? -1 : d.parent + added, x: -d.x, z: -d.z, ry: d.ry + Math.PI }); }
     for (let i = g0, n = glowDefs.length; i < n; i++) { const g = glowDefs[i]; glowDefs.push({ ...g, parent: g.parent + added, x: -g.x, z: -g.z, pool: g.pool && [-g.pool[0], -g.pool[1]] }); }
     for (let i = b0, n = defs.length; i < n; i++) { // the twin's supports are the twins of the original supports
       const d = defs[i];
@@ -316,13 +319,46 @@ function generate(seed) {
       const x = R(-128, 128), z = R(2, 128), g = groundH(x, z);
       if (g < 0.3 || g > 24 || slopeAt(x, z) > 0.6) continue;
       const th = R(2.4, 3.6), cw = R(2.2, 3.2);
-      sym(0, () => { const t = addBox(x, z, 0.5, 0.5, th + 0.6, g - 0.6, 0x6b4a2e, 90, null, 'wood'); addBox(x, z, cw, cw, cw * 0.9, g + th, 0x3f7d3a, 60, { of: [t], min: 1 }, 'plaster'); });
+      sym(0, () => {
+        const leaf = coin(0.12) ? pickOf([0xc98a2e, 0xb5562a, 0xd9b23a]) : pickOf([0x3f7d3a, 0x4c8f3f, 0x356b3a, 0x5a9a3c, 0x2f6b46]), bark = pickOf([0x6b4a2e, 0x5a3f2a, 0x7a5a3a]), ch = cw * 0.9;
+        const t = addBox(x, z, 0.5, 0.5, th + 0.6, g - 0.6, bark, 90, null, 'wood'), c = addBox(x, z, cw, cw, ch, g + th, leaf, 60, { of: [t], min: 1 }, 'plaster');
+        for (let k = 0, a0 = R(0, 6); k < 4; k++) { const a = a0 + k * 1.57 + R(-0.3, 0.3); deco(t, x + Math.sin(a) * 0.34, g + 0.1, z + Math.cos(a) * 0.34, 0.26, 0.34, 0.6, shade(bark, 0.85), a, true); } // roots
+        deco(t, x, g + th * 0.45, z, 0.62, 0.16, 0.62, shade(bark, 0.8), R(0, 3)); // a knot ring
+        for (let k = 0; k < 2; k++) { const a = R(0, 6), l = R(0.8, 1.3); deco(t, x + Math.sin(a) * l * 0.5, g + th * R(0.55, 0.85), z + Math.cos(a) * l * 0.5, 0.16, 0.16, l, bark, a, true); deco(t, x + Math.sin(a) * l, g + th * 0.8, z + Math.cos(a) * l, 0.7, 0.5, 0.7, shade(leaf, 1.1), a, true); } // branches with a tuft
+        for (let k = 0, n = RI(6, 9); k < n; k++) { // lumps of foliage breaking up the cube
+          const s = cw * R(0.34, 0.62), side = RI(0, 4), u = R(-0.4, 0.4) * cw, v = R(0.1, 0.9) * ch, out = cw / 2 + s * R(0.05, 0.3) - s / 2 + 0.05;
+          const px = side === 0 ? out : side === 1 ? -out : side === 4 ? u : u, pz = side === 2 ? out : side === 3 ? -out : side === 4 ? R(-0.4, 0.4) * cw : (side < 2 ? u : 0);
+          deco(c, x + (side < 2 ? px : u), g + th + (side === 4 ? ch + s * 0.3 : v), z + (side < 2 ? u : side === 4 ? pz : pz), s, s * R(0.7, 1), s, shade(leaf, R(0.78, 1.28)), 0, true);
+        }
+        deco(c, x, g + th + ch + cw * 0.16, z, cw * 0.62, cw * 0.36, cw * 0.62, shade(leaf, 1.15), 0, true);
+        if (coin(0.3)) for (let k = 0, fruit = pickOf([0xe23b3b, 0xff8fb8, 0xffd23c]); k < 7; k++) { const a = R(0, 6.3); deco(c, x + Math.sin(a) * (cw / 2 + 0.03), g + th + R(0.15, 0.85) * ch, z + Math.cos(a) * (cw / 2 + 0.03), 0.16, 0.16, 0.16, fruit, a); } // apples or blossom
+      });
       made++;
     }
+    // ground cover: grass, flowers, stones, bushes, logs, mushrooms. Nothing of it is in the way.
+    const meadow = (x, z) => { const g = groundH(x, z); return g > 0.3 && g < 30 && slopeAt(x, z) < 0.75 ? g : -1; };
+    for (let k = 0; k < 2600; k++) { const x = R(-138, 138), z = R(-138, 138), g = meadow(x, z); if (g < 0) continue; const a = R(0, 3), h = R(0.28, 0.6), c = shade(pickOf([0x5a9a3c, 0x4c8f3f, 0x7fae4a, 0x6b9a3a]), R(0.8, 1.15)); deco(-1, x, g + h / 2 - 0.04, z, R(0.4, 0.7), h, 0.05, c, a); deco(-1, x, g + h * 0.4 - 0.04, z, R(0.3, 0.55), h * 0.8, 0.05, shade(c, 0.85), a + 1.57); }
+    for (let k = 0; k < 520; k++) { const x = R(-138, 138), z = R(-138, 138), g = meadow(x, z); if (g < 0) continue; const h = R(0.25, 0.45); deco(-1, x, g + h / 2, z, 0.04, h, 0.04, 0x4c8f3f); deco(-1, x, g + h + 0.05, z, 0.15, 0.1, 0.15, pickOf([0xffd23c, 0xf4f1e8, 0xff8fb8, 0xb48cff, 0xff7a59]), R(0, 3)); }
+    for (let k = 0; k < 520; k++) { const x = R(-140, 140), z = R(-140, 140), g = groundH(x, z); if (g < 0.05 || slopeAt(x, z) > 1.2) continue; const s = R(0.18, 0.6); deco(-1, x, g + s * 0.2, z, s, s * R(0.5, 0.8), s * R(0.7, 1.2), shade(0x8d8a84, R(0.7, 1.15)), R(0, 3), s > 0.4); }
+    for (let k = 0; k < 170; k++) { const x = R(-135, 135), z = R(-135, 135), g = meadow(x, z); if (g < 0) continue; const c = pickOf([0x356b3a, 0x2f6b46, 0x4c8f3f]); for (let j = 0, n = RI(2, 4); j < n; j++) { const s = R(0.6, 1.1); deco(-1, x + R(-0.5, 0.5), g + s * 0.4, z + R(-0.5, 0.5), s, s * 0.8, s, shade(c, R(0.85, 1.2)), R(0, 3), true); } if (coin(0.4)) for (let j = 0; j < 5; j++) deco(-1, x + R(-0.7, 0.7), g + R(0.3, 0.8), z + R(-0.7, 0.7), 0.1, 0.1, 0.1, 0xe23b3b); }
+    for (let k = 0; k < 46; k++) { const x = R(-130, 130), z = R(-130, 130), g = meadow(x, z); if (g < 0) continue; const a = R(0, 3), l = R(1.6, 2.8); deco(-1, x, g + 0.18, z, 0.42, 0.42, l, 0x6b4a2e, a, true); deco(-1, x + Math.sin(a) * l * 0.5, g + 0.18, z + Math.cos(a) * l * 0.5, 0.36, 0.36, 0.04, 0xc9a877, a); deco(-1, x, g + 0.4, z, 0.3, 0.06, l * 0.5, 0x4c8f3f, a); }
+    for (let k = 0; k < 150; k++) { const x = R(-130, 130), z = R(-130, 130), g = meadow(x, z); if (g < 0) continue; deco(-1, x, g + 0.09, z, 0.07, 0.18, 0.07, 0xf4f1e8); deco(-1, x, g + 0.21, z, 0.24, 0.09, 0.24, coin(0.7) ? 0xe23b3b : 0xc98a2e, R(0, 3)); }
   }
+  }
+  if (!land()) for (let i = 5, n = boxes.length; i < n; i++) { // weeds, rubble and litter gather at the foot of walls
+    const b = boxes[i].home;
+    if (b.min.y > 0.05 || b.max.y < 1.6) continue;
+    const w = b.max.x - b.min.x, d = b.max.z - b.min.z;
+    for (let k = 0, m = Math.round((w + d) * 0.55); k < m; k++) {
+      const side = RI(0, 3), u = R(0.05, 0.95), o = R(0.08, 0.3), x = side < 2 ? b.min.x + u * w : side === 2 ? b.min.x - o : b.max.x + o, z = side < 2 ? (side ? b.max.z + o : b.min.z - o) : b.min.z + u * d, kind = R(0, 1);
+      if (kind < 0.5) { const h = R(0.14, 0.4), c = shade(pickOf([0x4c8f3f, 0x6b8f3a, 0x8a8f4a]), R(0.6, 1)), a = R(0, 3); deco(-1, x, h / 2, z, R(0.2, 0.42), h, 0.04, c, a); deco(-1, x, h * 0.4, z, R(0.16, 0.3), h * 0.8, 0.04, shade(c, 0.85), a + 1.57); }
+      else if (kind < 0.85) { const s = R(0.08, 0.26); deco(-1, x, s * 0.3, z, s, s * 0.6, s * R(0.7, 1.3), shade(boxes[i].color, R(0.6, 0.95)), R(0, 3)); }
+      else deco(-1, x, 0.02, z, R(0.2, 0.4), 0.03, R(0.15, 0.3), pickOf([0xd9d4c4, 0x8a6a4a, 0x4a5a6e]), R(0, 3)); // a scrap of paper or card
+    }
   }
   buildInstances();
   buildGlows();
+  buildDecor();
   gs.allPads = padDefs.map(([x, z, ext, tx, tz, top]) => {
     const dx = tx - x, dz = tz - z, dist = Math.hypot(dx, dz) || 1, rise = 2.2, vy = Math.sqrt(2 * PAD_G * (top + rise)), T = vy / PAD_G + Math.sqrt(2 * rise / PAD_G); // up over the edge, then down onto the spot
     const geo = mergeGeometries([new THREE.BoxGeometry(2.4, 0.08, 2.4), new THREE.BoxGeometry(0.9, 0.1, 0.3).translate(0, 0.02, -0.75), new THREE.BoxGeometry(0.5, 0.1, 0.3).translate(0, 0.02, -1.05)]); // the notch points where the flight goes
@@ -346,7 +382,7 @@ export function setSize(size) {
   });
   for (let i = 1; i < boxes.length; i++) { boxes[i].off = !fits(boxes[i]); seatBox(boxes[i]); }
   gs.pads = gs.allPads.filter((p) => (p.mesh.visible = p.beam.visible = fits(p)));
-  refreshGlows();
+  refreshGlows(); refreshDecor();
   buildNav();
   let freeCount = 0;
   for (let c = 0; c < gs.N * gs.N; c++) if (!blocked[c]) freeCount++;

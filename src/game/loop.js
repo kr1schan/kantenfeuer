@@ -1,12 +1,13 @@
 // The main loop: one simulation step, one frame.
 import { authority, updateClowns, spawn, net, broadcast, sendHost, running } from './session.js';
-import { player, viewPrev, viewPos, STEP, camera, skyDome, renderer, lensPass, _a, sunFar, vmPass, composer } from '../core.js';
+import { player, viewPrev, viewPos, STEP, camera, skyDome, renderer, lensPass, _a, sunFar, vmPass, composer, puffUniforms, aoPass } from '../core.js';
+import { renderReflection, updateStreaks } from '../fx/extras.js';
 import { updateDrive, updateVehicles, vehState, VSPEC } from './vehicles.js';
 import { updatePlayer, botAI, updatePuppet, animate } from './bots.js';
 import { sfxStep, updateListener } from '../fx/audio.js';
 import { tac, updateTactical, opsOn, spectated, updateOps } from '../modes/tactical.js';
-import { dealDamage, updateProjs, updateBooms, updateWeapon, WEAPONS, updateViewmodel, shock } from './weapons.js';
-import { dustBurst, updateFx, updateEffects } from '../fx/effects.js';
+import { dealDamage, updateProjs, updateBooms, updateWeapon, WEAPONS, updateViewmodel, shock, projs } from './weapons.js';
+import { dustBurst, updateFx, updateEffects, heatUniforms } from '../fx/effects.js';
 import { fighters, r2 } from './fighters.js';
 import { updateConq, conqOn, conq } from '../modes/conquest.js';
 import { updateLoot, buffs, updateWorld } from './loot.js';
@@ -37,7 +38,7 @@ export function update(dt) {
     else updatePuppet(f, dt);
     animate(f, dt);
   }
-  updateProjs(dt);
+  updateProjs(dt); updateStreaks(projs);
   updateBooms(dt);
   updateFx(dt);
   updateConq(dt);
@@ -55,6 +56,7 @@ export function update(dt) {
     if (!f.alive) { if (!opsOn() && (!story.on || storyMayRespawn(f))) { f.respawnT -= dt; if (f.respawnT <= 0) spawn(f); } }
     else if (!tac() && f.hp < 100 && gs.now - f.lastHitT > 4) f.hp = Math.min(100, f.hp + 22 * dt); // only the arcade game heals by itself
   }
+  gs.gunHeat = Math.max(0, (gs.gunHeat || 0) - dt * 0.35);
   gs.camDip *= Math.exp(-9 * dt); gs.camShake *= Math.exp(-7 * dt);
   gs.deathK = player.alive ? 0 : Math.min(1, gs.deathK + dt * 2.5); // slump to the floor when eliminated
   if (viewPrev.distanceToSquared(player.pos) > 4) viewPrev.copy(player.pos); // teleported
@@ -119,12 +121,16 @@ export function frame(t) {
   if (gs.fxLevel > 0) {
     const inGame = gs.state !== 'menu' && gs.state !== 'cut';
     const sp = Math.hypot(player.vel.x, player.vel.z);
-    gs.speedFx = lerp(gs.speedFx, inGame && player.alive ? clamp((sp - 8.2) / 6, 0, 1) : 0, 1 - Math.exp(-6 * dt));
+    gs.speedFx = lerp(gs.speedFx, inGame && player.alive ? (gs.driving ? (gs.driving.kind === 'tank' || gs.gunner ? 0 : clamp((Math.abs(gs.driving.speed) - 17) / 22, 0, 0.75)) : clamp((sp - 8.2) / 6, 0, 1)) : 0, 1 - Math.exp(-6 * dt)); // the edges of the picture smear when sprinting and at speed on wheels or wings
     const u = lensPass.uniforms;
     u.uHit.value = inGame ? gs.vignette : 0;
     u.uSpeed.value = gs.speedFx;
     u.uDead.value = inGame ? gs.deathK : 0;
     u.uLow.value = inGame && player.alive ? clamp((40 - player.hp) / 40, 0, 1) : 0;
+    heatUniforms(u.uHeat.value, dt, inGame && player.alive && !gs.driving ? clamp(gs.gunHeat || 0, 0, 1) * 0.8 * (1 - gs.ads * 0.6) : 0);
+    if (gs.grade) { u.uLift.value.fromArray(gs.grade[0]); u.uGain.value.fromArray(gs.grade[1]); u.uContrast.value = gs.grade[2]; u.uSat.value = gs.grade[3]; }
+    puffUniforms.uSoft.value = aoPass.enabled && aoPass.depthTexture ? 1 : 0; puffUniforms.tDepth.value = aoPass.depthTexture || null; puffUniforms.uFloor.value = gs.mapKind === 'land' ? 0 : 1;
+    renderer.getDrawingBufferSize(puffUniforms.uRes.value); puffUniforms.uNear.value = camera.near; puffUniforms.uFar.value = camera.far;
     u.uShockPos.value.set(shock.x, shock.y); u.uShockT.value = shock.t; u.uShockAmp.value = inGame && shock.t < 1 ? shock.amp : 0; u.uAspect.value = camera.aspect;
     _a.copy(sunFar).add(camera.position).project(camera);
     u.uSun.value.set(_a.x * 0.5 + 0.5, _a.y * 0.5 + 0.5);
@@ -138,6 +144,7 @@ export function frame(t) {
       retroPass.uniforms.uMosaic.value = Math.max(1, Math.round(1 + gs.mosaicT * gs.mosaicT * 15 + dead * 4 + blast * 4));
       retroPass.uniforms.uHurt.value = inGame && player.alive ? clamp(Math.max(gs.vignette * 1.4, clamp((40 - player.hp) / 40, 0, 1) * (0.55 + 0.25 * Math.sin(t * 0.008))), 0, 1) : 0;
     }
+    renderReflection();
     composer.render();
   } else {
     renderer.setRenderTarget(null);
