@@ -23,15 +23,16 @@ The game is an original project: maps, characters, monsters, weapons and all sou
 
 - **Five maps:**
   - **Stadt (city, random):** blocks and narrow alleys with houses, yards, raised stands and towers, generated anew from a seed every round. The arena grows and shrinks with the number of players.
-  - **Gelände (outdoors, random):** 300 × 300 metres of hills and mountains with a village, two bases, tanks and planes.
+  - **Gelände (outdoors, random):** 300 × 300 metres of hills and mountains with a village, two bases, tanks, planes, jeeps with a mounted machine gun (a team mate can man it) and fast motorbikes.
   - **Karawanserei, Güterhalle, Altstadt (fixed):** hand-drawn maps in the tradition of classic competitive shooters – two bases, three routes, choke points, the same every round. They are drawn as text in `src/maps.js` and easy to edit.
 - **Four game modes:** free-for-all, team deathmatch, conquest (hold three points) and "Einsatz" (rounds without respawn).
 - **Story mode "Operation Kantenbruch":** 12 missions in 4 chapters with cutscenes, about three hours. Playable alone or **co-op**: open a story room, friends join with the room code, lives are shared.
 - **Two rule sets:**
   - **Arcade:** all weapons, healing, loot boxes, jump pads.
   - **Taktik:** choose a loadout, bandage wounds, limited magazines.
-- **Weapons with a wink:** the arcade arsenal is made of toys with a bang – the Tackermat 3000 (a stapler on full auto), the Blubber (soap bubbles that burst with a thump), the Popcorn-Flinte (blows monsters off their feet), the Flummi-Werfer (rubber balls that bounce, then explode), the Zitteraal (hold to charge a lightning bolt), the Rumms rocket launcher and a throwing knife; plus frag, smoke and flash grenades. Rocket jumps work, and explosions send bots flying. The Taktik rules keep a sober set of rifles and pistols.
-- **Destructible world:** walls, roofs and walkways break and collapse.
+- **Weapons with a wink:** the arcade arsenal is made of toys with a bang – the Tackermat 3000 (a stapler on full auto), the Blubber (soap bubbles that burst with a thump), the Popcorn-Flinte (blows monsters off their feet), the Flummi-Werfer (rubber balls that bounce, then explode), the Zitteraal (hold to charge a lightning bolt), the Weitspucker (a very long pea shooter with a telescope – there is always a sniper rifle), the Rumms rocket launcher and a throwing knife; plus frag, smoke and flash grenades. Rocket jumps work, and explosions send bots flying. The Taktik rules keep a sober set of rifles and pistols.
+- **Destructible world:** you shoot single cuboids out of walls, crates and containers – a burst makes a loophole, a rocket a breach. Pieces left hanging in the air fall, and what has lost most of itself collapses, taking roofs and walkways with it.
+- **Aiming keeps the middle free:** with the right mouse button every weapon drops just under the crosshair.
 - **Monsters:** the bots are angular monsters (Klotzkopf, Knochenkante, Schleimwürfel, Hornbrocken), not copies of the players. Hit zones are exactly the boxes you see – head, body, legs.
 - **Bots** in three strengths. They plan routes down the middle of alleys, follow gunfire, look for an enemy where they last saw them, retreat when badly hurt, fetch loot, capture points and fight tanks with rockets.
 - **Multiplayer:** room code or invitation link, lobby, team choice, map vote, text chat. When the host leaves, another player takes over automatically.
@@ -80,7 +81,7 @@ The address is printed at the end of the output. After changes, `npm run deploy`
 | Mouse, left click | Aim, fire |
 | Right click | Sights; with the knife: throw |
 | R | Reload |
-| 1–7, mouse wheel | Switch weapon |
+| 1–8, mouse wheel | Switch weapon |
 | G / Q / F | Frag grenade / smoke grenade / flash grenade |
 | B | Bandage a wound (Taktik rules) |
 | E | Get into and out of a vehicle |
@@ -90,7 +91,7 @@ The address is printed at the end of the output. After changes, `npm run deploy`
 
 These are the defaults; all keys except the mouse buttons, the number keys and Esc can be changed in the menu under "Steuerung".
 
-In a tank A and D steer and the mouse turns the turret. The plane takes off while W is held and then follows your view; right click or Space drops a bomb.
+In a tank A and D steer and the gun is laid on whatever the crosshair shows; a second marker shows where the shell will land. The plane takes off while W is held and then follows your view; one marker shows where its guns point, another where a bomb would come down (right click or Space drops it). The jeep is fast and carries a machine gun: alone you drive and shoot, with a team mate on board (E next to an occupied jeep) they man the gun. The motorbike is the fastest thing on the map and has no weapon.
 
 ## Layout
 

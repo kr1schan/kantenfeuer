@@ -1,7 +1,7 @@
 // The main loop: one simulation step, one frame.
 import { authority, updateClowns, spawn, net, broadcast, sendHost, running } from './session.js';
 import { player, viewPrev, viewPos, STEP, camera, skyDome, renderer, lensPass, _a, sunFar, vmPass, composer } from '../core.js';
-import { updateDrive, updateVehicles, vehState } from './vehicles.js';
+import { updateDrive, updateVehicles, vehState, VSPEC } from './vehicles.js';
 import { updatePlayer, botAI, updatePuppet, animate } from './bots.js';
 import { sfxStep, updateListener } from '../fx/audio.js';
 import { tac, updateTactical, opsOn, spectated, updateOps } from '../modes/tactical.js';
@@ -9,7 +9,7 @@ import { dealDamage, updateProjs, updateBooms, updateWeapon, WEAPONS, updateView
 import { dustBurst, updateFx, updateEffects } from '../fx/effects.js';
 import { fighters, r2 } from './fighters.js';
 import { updateConq, conqOn, conq } from '../modes/conquest.js';
-import { updateLoot, buffs } from './loot.js';
+import { updateLoot, buffs, updateWorld } from './loot.js';
 import { witness, snapshot } from '../net/multiplayer.js';
 import { story, storyMayRespawn, storyUpdate, updateCut } from '../modes/campaign.js';
 import { clamp, lerp, rand } from '../util.js';
@@ -28,6 +28,7 @@ export function update(dt) {
   const vy0 = player.vel.y, ground0 = player.onGround;
   if (gs.driving && player.alive) updateDrive(dt); else updatePlayer(dt);
   updateVehicles(dt);
+  updateWorld(dt);
   if (player.onGround && !ground0 && vy0 < -7) { gs.camDip = Math.min(0.3, -vy0 * 0.015); sfxStep(0.3); if (tac() && vy0 < -15 && !gs.driving) dealDamage(player, (-vy0 - 15) * 7, false, ''); dustBurst(player.pos.x, player.pos.y + 0.1, player.pos.z, 5, 0.5, 0.9, 0xb8a890, 0.3, 0.7); } // landing dip
   for (const f of fighters) if (f.radarT > 0) f.radarT -= dt;
   for (const f of fighters) {
@@ -64,8 +65,8 @@ export function update(dt) {
   if (watch) { camera.position.set(watch.pos.x, watch.pos.y + (watch.crouch ? EYEC : EYE), watch.pos.z); camera.rotation.set(watch.pitch || 0, watch.yaw, 0); }
   else camera.rotation.z = 0;
   if (gs.driving) { // chase camera behind the vehicle, looking where the mouse points
-    const back = gs.driving.kind === 'tank' ? 9.5 : 14, cp = Math.cos(gs.pitch), v = gs.driving.pos;
-    camera.position.set(v.x + Math.sin(player.yaw) * cp * back, v.y + (gs.driving.kind === 'tank' ? 3.8 : 3.4) - Math.sin(gs.pitch) * back * 0.55, v.z + Math.cos(player.yaw) * cp * back);
+    const [back, up] = VSPEC[gs.driving.kind].cam, cp = Math.cos(gs.pitch), v = gs.driving.pos;
+    camera.position.set(v.x + Math.sin(player.yaw) * cp * back, v.y + up - Math.sin(gs.pitch) * back * 0.55, v.z + Math.cos(player.yaw) * cp * back);
     camera.position.y = Math.max(camera.position.y, groundH(camera.position.x, camera.position.z) + 0.8);
   }
   camera.rotation.set(gs.pitch + gs.recoilPitch + rand(-1, 1) * 0.012 * gs.camShake, player.yaw + rand(-1, 1) * 0.012 * gs.camShake, gs.deathK * 0.4);
@@ -80,7 +81,7 @@ export function update(dt) {
   if (gs.mode !== 'solo' && net.tick >= 0.066) {
     net.tick = 0;
     if (gs.mode === 'host') broadcast(snapshot());
-    else if (player.alive) sendHost({ t: 's', q: player.spawnSeq, p: [r2(player.pos.x), r2(player.pos.y), r2(player.pos.z), r2(player.yaw), player.crouch ? 1 : 0, r2(gs.pitch)], v: gs.driving ? [...vehState(gs.driving), gs.driving.air ? 1 : 0] : undefined });
+    else if (player.alive) sendHost({ t: 's', q: player.spawnSeq, p: [r2(player.pos.x), r2(player.pos.y), r2(player.pos.z), r2(player.yaw), player.crouch ? 1 : 0, r2(gs.pitch)], v: gs.driving ? (gs.gunner ? [] : [...vehState(gs.driving), gs.driving.air ? 1 : 0]) : undefined });
   }
   if (authority()) updateOps(dt);
   if (story.on) storyUpdate(dt);

@@ -4,7 +4,7 @@ import { running, broadcast, sendTo, net, fighterById, spawn, announce, damage, 
 import { opsOn, ops, setRules, applyRules, roundFx } from '../modes/tactical.js';
 import { conqOn, conq, capFx, resetConq } from '../modes/conquest.js';
 import { vehicles, vehState, seat, unseat, vehicleDamage, startDriving, stopDriving, vdesFx } from '../game/vehicles.js';
-import { loot, boxDamage, destroyBox, lootFx } from '../game/loot.js';
+import { loot, boxDamage, worldOp, lootFx } from '../game/loot.js';
 import { story, storyState, coop, storyOpts, storyContinue, storySetup, storyHud, storySync, playCut, missionCut, cutEnd, storyEnd } from '../modes/campaign.js';
 import { player, _o, _d, bots, LOBBY } from '../core.js';
 import { setState, updateBotCount, maybeResize, setBots, setMode, showBots, showMode, myName, setStatus, lock, resizeArena, sizeFor, resetMatch, previewMap } from '../game/flow.js';
@@ -21,7 +21,7 @@ import { MISSIONS } from '../story.js';
 import { refreshWeaponHud } from '../ui/hud.js';
 import { gs } from '../state.js';
 
-export const snapshot = () => ({ t: 'snap', time: r2(gs.timeLeft), tm: tdm() ? 1 : 0, run: running() ? 1 : 0, o: opsOn() ? [ops.wins[0], ops.wins[1]] : undefined, c: conqOn() ? [Math.floor(conq.score[0]), Math.floor(conq.score[1]), ...conq.pts.flatMap((p) => [p.own, r2(p.prog)])] : undefined, v: vehicles.map((v) => [v.id, ...vehState(v), Math.ceil(v.hp), v.alive ? 1 : 0, v.driver ? v.driver.id : '', v.air ? 1 : 0]), l: loot.map((b) => (b.active ? 1 : 0)).join(''), st: story.on ? storyState() : undefined,
+export const snapshot = () => ({ t: 'snap', time: r2(gs.timeLeft), tm: tdm() ? 1 : 0, run: running() ? 1 : 0, o: opsOn() ? [ops.wins[0], ops.wins[1]] : undefined, c: conqOn() ? [Math.floor(conq.score[0]), Math.floor(conq.score[1]), ...conq.pts.flatMap((p) => [p.own, r2(p.prog)])] : undefined, v: vehicles.map((v) => [v.id, ...vehState(v), Math.ceil(v.hp), v.alive ? 1 : 0, v.driver ? v.driver.id : '', v.air ? 1 : 0, v.gunner ? v.gunner.id : '']), l: loot.map((b) => (b.active ? 1 : 0)).join(''), st: story.on ? storyState() : undefined,
   f: fighters.filter((f) => f.active).map((f) => [f.id, r2(f.pos.x), r2(f.pos.y), r2(f.pos.z), r2(f.yaw), Math.ceil(f.hp), f.alive ? 1 : 0, f.kills, f.deaths, f.score, f.prot ? 1 : 0, f.team, f.crouch ? 1 : 0, f.item ?? -1, (f.bleed ? 1 : 0) | (f.legHit ? 2 : 0), f.spawnSeq, r2(f === player ? gs.pitch : f.pitch || 0)]) });
 export const sendRoster = () => { broadcast({ t: 'roster', players: fighters.filter((f) => f.kind !== 'bot').map((f) => [f.id, f.name, f.team, f.cos || [0, -1, -1]]) }); if (gs.state === 'ended') setState('ended'); };
 const PROJ_KINDS = ['k', 'g', 's', 'f', 't', 'b', 'r', 'p', 'u'];
@@ -78,7 +78,7 @@ function hostOnData(from, m) {
     if (f) return;
     const nf = addRemote(from, cleanName(m.name));
     nf.cos = cleanLook(m.l);
-    sendTo(from, { t: 'welcome', lobby: gs.lobby, votes: gs.voteCount, ended: gs.state === 'ended', seed: gs.mapSeed, size: gs.S, bots: gs.botLevel, mode: gs.gameMode, kind: gs.mapKind, tac: gs.tactical, coop: coop.on ? coop.i : undefined, st: story.on ? { i: story.i, o: storyOpts() } : undefined, dead: boxes.map((b, i) => (b.dead ? i : -1)).filter((i) => i >= 0) });
+    sendTo(from, { t: 'welcome', lobby: gs.lobby, votes: gs.voteCount, ended: gs.state === 'ended', seed: gs.mapSeed, size: gs.S, bots: gs.botLevel, mode: gs.gameMode, kind: gs.mapKind, tac: gs.tactical, coop: coop.on ? coop.i : undefined, st: story.on ? { i: story.i, o: storyOpts() } : undefined, ops: gs.worldOps });
     updateBotCount();
     assignTeams();
     sendRoster(); // after the teams are settled, so the waiting room shows them right
@@ -93,7 +93,7 @@ function hostOnData(from, m) {
   if (m.t === 's') {
     if (f.spawnSeq < 0) f.spawnSeq = m.q; // first update after a host change
     if (m.q === f.spawnSeq && Array.isArray(m.p) && m.p.length >= 4 && m.p.length <= 6 && m.p.every(Number.isFinite)) { setNetTarget(f, m.p[0], m.p[1], m.p[2], m.p[3]); f.crouch = !!m.p[4]; f.pitch = clamp(m.p[5] || 0, -1.5, 1.5); }
-    if (f.inVeh && Array.isArray(m.v) && m.v.length === 9 && m.v.every(Number.isFinite)) { f.inVeh.net = m.v; f.inVeh.air = !!m.v[8]; }
+    if (f.inVeh && f.inVeh.driver === f && Array.isArray(m.v) && m.v.length === 9 && m.v.every(Number.isFinite)) { f.inVeh.net = m.v; f.inVeh.air = !!m.v[8]; }
   } else if (m.t === 'hit') {
     const v = fighterById(m.v);
     const ok = v && (v === f || f.inVeh || performance.now() - (f.projT || -1e9) < 12000 || sees(f, v));
@@ -121,13 +121,13 @@ function hostOnData(from, m) {
   else if (m.t === 'chat' && typeof m.m === 'string' && performance.now() > (f.chatT || 0)) { f.chatT = performance.now() + 400; const c = { t: 'chat', id: f.id, name: f.name, m: m.m.replace(/[\u0000-\u001f]/g, ' ').slice(0, 120) }; broadcast(c); chatShow(c); }
   else if (m.t === 'enter') {
     const v = vehicles.find((x) => x.id === m.v);
-    if (v && v.alive && !v.driver && !f.inVeh && f.alive && Math.hypot(v.pos.x - f.pos.x, v.pos.z - f.pos.z) < 9) seat(v, f);
-  } else if (m.t === 'exit') { if (f.inVeh) unseat(f.inVeh); }
+    if (v && v.alive && !f.inVeh && f.alive && Math.hypot(v.pos.x - f.pos.x, v.pos.z - f.pos.z) < 9) seat(v, f);
+  } else if (m.t === 'exit') { if (f.inVeh) unseat(f.inVeh, f); }
   else if (m.t === 'vhit' && Number.isFinite(m.dmg)) {
     const v = vehicles.find((x) => x.id === m.v);
     if (v) vehicleDamage(v, f, v.driver === f ? m.dmg : clamp(m.dmg, 0, 450)); // only the driver may wreck their own vehicle outright
   }
-  else if (m.t === 'bhit' && Number.isInteger(m.i) && Number.isFinite(m.d)) boxDamage(m.i, clamp(m.d, 0, 400));
+  else if (m.t === 'bhit' && Number.isInteger(m.i) && Number.isFinite(m.d)) boxDamage(m.i, clamp(m.d, 0, 700), Array.isArray(m.p) && m.p.length === 3 && m.p.every(Number.isFinite) ? m.p : undefined);
 }
 function hostOnClose(id) {
   const f = fighterById(id);
@@ -148,7 +148,7 @@ function clientOnData(m) {
     gs.mode = 'client';
     gs.mapKind = kindOk(m.kind);
     if (Number.isFinite(m.seed)) buildMap(m.seed, m.size);
-    if (Array.isArray(m.dead)) for (const i of m.dead) destroyBox(i, true);
+    if (Array.isArray(m.ops)) for (const o of m.ops.slice(0, 6000)) worldOp(o, true, true);
     if (Number.isFinite(m.bots)) { gs.botLevel = m.bots; showBots(); }
     gs.gameMode = MODES.includes(m.mode) ? m.mode : 'ffa'; showMode(); refreshLooks();
     gs.tactical = !!m.tac; applyRules();
@@ -190,12 +190,14 @@ function clientOnData(m) {
           const v = vehicles.find((x) => x.id === e[0]);
           if (!v) continue;
           const drv = e[11] ? fighterById(e[11]) || null : null;
-          v.hp = e[9]; v.driver = drv;
+          const gun = e[13] ? fighterById(e[13]) || null : null, mine = drv === player || gun === player;
+          v.hp = e[9]; v.driver = drv; v.gunner = gun;
+          if (gun && gun !== player) gun.inVeh = v;
           if (e[10] && !v.alive) { v.alive = true; v.net = null; v.pos.set(e[1], e[2], e[3]); } else if (!e[10]) v.alive = false;
           if (drv && drv !== player) drv.inVeh = v;
-          if (v !== gs.driving) { v.net = e.slice(1, 9); v.air = !!e[12]; }
-          if (drv === player && !gs.driving && performance.now() > gs.exitGrace && player.alive) { player.inVeh = v; startDriving(v); }
-          if (gs.driving === v && drv !== player) { stopDriving(); player.inVeh = null; }
+          if (v !== gs.driving || gs.gunner) { v.net = e.slice(1, 9); v.air = !!e[12]; }
+          if (mine && !gs.driving && performance.now() > gs.exitGrace && player.alive) { player.inVeh = v; startDriving(v, gun === player); }
+          if (gs.driving === v && (!mine || gs.gunner !== (gun === player))) { stopDriving(); player.inVeh = null; }
         }
       }
       const seen = new Set();
@@ -239,7 +241,7 @@ function clientOnData(m) {
     case 'round': if (Array.isArray(m.wins)) roundFx(m); break;
     case 'cfg': gs.gameMode = MODES.includes(m.mode) ? m.mode : 'ffa'; gs.tactical = !!m.tac; showMode(); refreshLooks(); if (gs.state === 'ended') setState('ended'); break;
     case 'vdes': if (okVec(m.p)) vdesFx(m); break;
-    case 'bdes': destroyBox(m.i); break;
+    case 'wop': worldOp(m.o, false, true); break;
     case 'proj': if (PROJ_KINDS.includes(m.k) && okVec(m.p) && okVec(m.v)) projFx(m); break;
     case 'end':
       setState('ended');

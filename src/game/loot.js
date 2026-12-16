@@ -87,45 +87,129 @@ export function updateLoot(dt) {
     }
   }
 }
-// destructible environment: the shooter reports damage, the authority keeps the hit points and announces destruction
-export function hitBox(i, dmg) {
+// ---- destructible environment: the shooter reports damage, the authority decides what breaks and announces it.
+// Damage at a known spot bites a small cuboid out of the box: the box is replaced by the (up to six) cuboids around the hole.
+// What is left of a box collapses when too little remains, and pieces that hang in the air come down.
+const BITE = 0.6, GRID = 0.3, SLIVER = 0.25, MAX_EXTRA = 2600;
+const volOf = (b) => (b.home.max.x - b.home.min.x) * (b.home.max.y - b.home.min.y) * (b.home.max.z - b.home.min.z);
+const rootOf = (i) => (boxes[i].root === undefined ? i : boxes[i].root);
+export function hitBox(i, dmg, at = null) {
   const b = boxes[i];
-  if (!b || !(b.hp > 0) || b.dead) return;
+  if (!b || !(b.hp > 0) || b.dead || b.split) return;
   tintBox(b, 0.95);
-  if (gs.mode === 'client') sendHost({ t: 'bhit', i, d: r2(dmg) }); else boxDamage(i, dmg);
+  const p = at ? [r2(at.x), r2(at.y), r2(at.z)] : undefined;
+  if (gs.mode === 'client') sendHost({ t: 'bhit', i, d: r2(dmg), p }); else boxDamage(i, dmg, p);
 }
-export function boxDamage(i, dmg) { // authority only
+export function boxDamage(i, dmg, p) { // authority only
   const b = boxes[i];
-  if (!b || !(b.hp > 0) || b.dead) return;
-  b.hp -= dmg;
-  if (b.hp <= 0) { broadcast({ t: 'bdes', i }); destroyBox(i); }
+  if (!b || !(b.hp > 0) || b.dead || b.split) return;
+  if (!p || gs.baseBoxes + MAX_EXTRA < boxes.length) { // no spot known (rammed), or the world is in enough pieces already: the whole thing takes it
+    b.hp -= dmg * (b.root === undefined ? 1 : 4);
+    if (b.hp <= 0) worldOp([i]);
+    return;
+  }
+  b.acc = (b.acc || 0) + dmg;
+  const cost = clamp(boxes[rootOf(i)].hp0 * 0.22, 25, 150);
+  if (b.acc < cost) return;
+  const h = clamp(BITE / 2 * Math.cbrt(b.acc / cost), BITE / 2, 1.5), o = boxes[rootOf(i)].home.min; // a bigger bang takes a bigger bite
+  const snap = (v, o0, up) => r2(o0 + (up ? Math.ceil((v - o0) / GRID - 1e-6) : Math.floor((v - o0) / GRID + 1e-6)) * GRID);
+  b.acc = 0;
+  worldOp([i, snap(p[0] - h, o.x), snap(p[1] - h, o.y), snap(p[2] - h, o.z), snap(p[0] + h, o.x, 1), snap(p[1] + h, o.y, 1), snap(p[2] + h, o.z, 1)]);
+}
+// one change to the world, the same on every machine and in the same order: [box] destroys it, [box, x0, y0, z0, x1, y1, z1] cuts a hole
+export function worldOp(op, quiet = false, remote = false) {
+  if (!Array.isArray(op) || !Number.isInteger(op[0]) || !(op.length === 1 || (op.length === 7 && op.every(Number.isFinite)))) return;
+  gs.worldOps.push(op);
+  if (!remote) broadcast({ t: 'wop', o: op });
+  if (op.length === 1) destroyBox(op[0], quiet); else cutBox(op[0], op.slice(1), quiet);
+}
+function rubble(min, max, color, quiet, loud = 1) {
+  if (quiet) return;
+  const vol = (max.x - min.x) * (max.y - min.y) * (max.z - min.z), k = Math.cbrt(vol);
+  _a.addVectors(min, max).multiplyScalar(0.5);
+  addSparks(_a, color, clamp(Math.round(vol * 6), 3, 10), 1, 1.6);
+  addChunks(min, max, color, clamp(Math.round(vol * 2.2), 3, 34), 1, clamp(k * 0.22, 0.12, 0.5));
+  dustBurst(_a.x, min.y + 0.3, _a.z, clamp(Math.round(vol * 0.9), 2, 16), Math.min(2.2, k * 0.6), clamp(k * 1.1, 0.7, 3.6));
+  const sp = spatial(_a.x, _a.z, 45);
+  noiseBurst(sp.vol * clamp(0.25 + k * 0.25, 0.3, 0.7) * loud, 1100, 110, clamp(k * 0.22, 0.12, 0.4), sp.pan);
+}
+function retire(i, quiet) { // a box or a piece of one is gone
+  const b = boxes[i];
+  b.dead = true;
+  rubble(b.home.min, b.home.max, b.color, quiet);
+  seatBox(b);
+  dropDecalsOf(i);
+}
+const _lo = new THREE.Vector3(), _hi = new THREE.Vector3();
+function cutBox(i, c, quiet) {
+  const b = boxes[i];
+  if (!b || b.dead || b.split || !b.inst || !(b.hp > 0)) return;
+  const ri = rootOf(i), root = boxes[ri], m = b.home.min, M = b.home.max;
+  _lo.set(Math.max(c[0], m.x), Math.max(c[1], m.y), Math.max(c[2], m.z)); _hi.set(Math.min(c[3], M.x), Math.min(c[4], M.y), Math.min(c[5], M.z));
+  if (_hi.x - _lo.x < 0.01 || _hi.y - _lo.y < 0.01 || _hi.z - _lo.z < 0.01) return;
+  for (const k of ['x', 'y', 'z']) { if (_lo[k] - m[k] < SLIVER) _lo[k] = m[k]; if (M[k] - _hi[k] < SLIVER) _hi[k] = M[k]; } // no slivers: thin walls are shot right through
+  const parts = [];
+  if (_lo.y > m.y) parts.push([m.x, m.y, m.z, M.x, _lo.y, M.z]);
+  if (_hi.y < M.y) parts.push([m.x, _hi.y, m.z, M.x, M.y, M.z]);
+  if (_lo.x > m.x) parts.push([m.x, _lo.y, m.z, _lo.x, _hi.y, M.z]);
+  if (_hi.x < M.x) parts.push([_hi.x, _lo.y, m.z, M.x, _hi.y, M.z]);
+  if (_lo.z > m.z) parts.push([_lo.x, _lo.y, m.z, _hi.x, _hi.y, _lo.z]);
+  if (_hi.z < M.z) parts.push([_lo.x, _lo.y, _hi.z, _hi.x, _hi.y, M.z]);
+  if (b.inst.count + parts.length > b.inst.instanceMatrix.count) return destroyBox(i, quiet); // no room for more pieces of this surface
+  rubble(_lo, _hi, b.color, quiet, 0.7);
+  if (ri === i) { root.split = true; root.pieces = []; } else b.dead = true;
+  seatBox(b);
+  dropDecalsOf(i);
+  for (const q of parts) {
+    const min = new THREE.Vector3(q[0], q[1], q[2]), max = new THREE.Vector3(q[3], q[4], q[5]);
+    const n = { min, max, home: { min: min.clone(), max: max.clone() }, ext: b.ext, off: b.off, hide: false, hp: root.hp0, hp0: root.hp0, color: b.color, needs: null, surf: b.surf, tint: b.tint, inst: b.inst, slot: b.inst.count++, dead: false, root: ri };
+    boxes.push(n); root.pieces.push(boxes.length - 1);
+    n.inst.setColorAt(n.slot, _col.setHex(n.color).multiplyScalar(n.tint)); n.inst.instanceColor.needsUpdate = true;
+    seatBox(n);
+  }
+  settleRoot(ri, quiet);
+  gs.worldDirty = true;
+}
+const _col = new THREE.Color();
+const touching = (a, b) => { // do two pieces share a face?
+  const ox = Math.min(a.max.x, b.max.x) - Math.max(a.min.x, b.min.x), oy = Math.min(a.max.y, b.max.y) - Math.max(a.min.y, b.min.y), oz = Math.min(a.max.z, b.max.z) - Math.max(a.min.z, b.min.z);
+  return (ox > -0.01 && oy > 0.02 && oz > 0.02) || (oy > -0.01 && ox > 0.02 && oz > 0.02) || (oz > -0.01 && ox > 0.02 && oy > 0.02);
+};
+function settleRoot(ri, quiet) { // after a cut: what hangs in the air falls, and a box that has lost most of itself gives up
+  const root = boxes[ri];
+  if (root.dead) return;
+  let live = root.pieces.filter((k) => !boxes[k].dead);
+  const held = new Set(live.filter((k) => boxes[k].home.min.y <= root.home.min.y + 0.01)), todo = [...held];
+  while (todo.length) { const a = boxes[todo.pop()]; for (const k of live) if (!held.has(k) && touching(a.home, boxes[k].home)) { held.add(k); todo.push(k); } }
+  for (const k of live) if (!held.has(k)) retire(k, quiet);
+  live = live.filter((k) => held.has(k));
+  if (live.reduce((v, k) => v + volOf(boxes[k]), 0) < volOf(root) * 0.4) destroyBox(ri, quiet);
 }
 export function destroyBox(i, quiet = false) {
   const b = boxes[i];
   if (!Number.isInteger(i) || !b || b.dead || !b.inst) return;
-  b.dead = true;
-  if (!quiet) {
-    const vol = (b.max.x - b.min.x) * (b.max.y - b.min.y) * (b.max.z - b.min.z);
-    _a.addVectors(b.min, b.max).multiplyScalar(0.5);
-    addSparks(_a, b.color, 10, 1, 1.6);
-    addChunks(b.home.min, b.home.max, b.color, clamp(Math.round(vol * 2.2), 6, 34), 1, clamp(Math.cbrt(vol) * 0.22, 0.18, 0.5));
-    dustBurst(_a.x, b.home.min.y + 0.3, _a.z, clamp(Math.round(vol * 0.9), 4, 16), Math.min(2.2, Math.cbrt(vol) * 0.6), clamp(Math.cbrt(vol) * 1.1, 1.2, 3.6));
-    const sp = spatial(_a.x, _a.z, 45);
-    noiseBurst(sp.vol * 0.7, 1100, 110, 0.4, sp.pan);
-  }
-  seatBox(b);
-  dropDecalsOf(i);
-  refreshGlows();
-  buildRoofMap();
-  buildNav();
-  drawMap();
-  for (const bot of bots) bot.path = null;
+  if (b.root !== undefined) { retire(i, quiet); settleRoot(b.root, quiet); gs.worldDirty = true; return; }
+  if (b.split) { b.dead = true; for (const k of b.pieces) if (!boxes[k].dead) retire(k, quiet); } else retire(i, quiet);
+  gs.worldDirty = true;
   for (let k = 5; k < boxes.length; k++) { // whatever rested on it comes down too (same result on every machine)
     const o = boxes[k];
     if (!o.dead && o.needs && o.needs.of.filter((j) => !boxes[j].dead).length < o.needs.min) destroyBox(k, quiet);
   }
 }
+let dirtyT = 0;
+export function updateWorld(dt) { // lights, roofs, routes and the map follow a changed world, a few times a second at most
+  dirtyT -= dt;
+  if (!gs.worldDirty || dirtyT > 0) return;
+  gs.worldDirty = false; dirtyT = 0.25;
+  refreshGlows();
+  buildRoofMap();
+  buildNav();
+  drawMap();
+  for (const bot of bots) bot.path = null;
+}
 export function onMapBuilt() { // called by buildMap once the world exists
+  gs.worldOps = []; gs.worldDirty = false; gs.baseBoxes = boxes.length;
+  for (const b of boxes) b.hp0 = b.hp;
   drawMap();
   setupLoot();
   clearProjs();

@@ -1,8 +1,8 @@
 // HUD, scoreboard, radar.
 import { fighters, tdm, TEAM_COL, esc, teamScore, TEAM_NAME, mate } from '../game/fighters.js';
-import { player, radar, rctx, ammo, mags } from '../core.js';
+import { player, radar, rctx, ammo, mags, camera } from '../core.js';
 import { stat, net, announce, dmgInds } from '../game/session.js';
-import { $, clamp, lerp } from '../util.js';
+import { $, clamp, lerp, V3 } from '../util.js';
 import { WEAPONS, special } from '../game/weapons.js';
 import { boxes, land, groundH } from '../world/world.js';
 import { conqOn, conq, modeScore } from '../modes/conquest.js';
@@ -61,7 +61,7 @@ function drawRadar() {
   rctx.translate(R, R); rctx.rotate(player.yaw); rctx.scale(sc, sc); rctx.translate(-player.pos.x, -player.pos.z);
   rctx.drawImage(mapCv, -gs.S - 1, -gs.S - 1, gs.S * 2 + 2, gs.S * 2 + 2);
   if (conqOn()) for (const p of conq.pts) { rctx.fillStyle = p.own < 0 ? '#dddddd' : hex(TEAM_COL[p.own]); rctx.globalAlpha = 0.5; rctx.beginPath(); rctx.arc(p.x, p.z, p.r, 0, Math.PI * 2); rctx.fill(); rctx.globalAlpha = 1; }
-  for (const v of vehicles) if (v.alive) { rctx.fillStyle = v === gs.driving ? '#ffffff' : tdm() ? hex(TEAM_COL[v.driver ? v.driver.team : v.team]) : '#cfd3dc'; const q = v.kind === 'tank' ? 4 : 6; rctx.fillRect(v.pos.x - q / 2, v.pos.z - q / 2, q, q); }
+  for (const v of vehicles) if (v.alive) { rctx.fillStyle = v === gs.driving ? '#ffffff' : tdm() ? hex(TEAM_COL[v.driver ? v.driver.team : v.team]) : '#cfd3dc'; const q = v.kind === 'bike' ? 3 : v.kind === 'plane' ? 6 : 4; rctx.fillRect(v.pos.x - q / 2, v.pos.z - q / 2, q, q); }
   for (const b of loot) if (b.active && !b.off && !tac()) { rctx.fillStyle = b.rich ? '#c77dff' : '#ffd27a'; rctx.fillRect(b.x - 0.9, b.z - 0.9, 1.8, 1.8); }
   for (const f of fighters) { // enemies show up when they are close or have just fired
     if (f === player || !f.active || !f.alive) continue;
@@ -152,13 +152,25 @@ export function updateHud(dt) {
   if (spTxt !== speedCache) { speedCache = spTxt; $('speed').textContent = spTxt; $('speed').classList.toggle('fast', sp > 8); }
   if (!player.alive) $('respawnfill').style.width = clamp(1 - player.respawnT / 3, 0, 1) * 100 + '%';
   $('shield').style.opacity = player.alive && player.prot ? 1 : 0;
-  const nv = !gs.driving && vehicles.length && player.alive ? nearVehicle() : null, vh = gs.driving ? 'E · Aussteigen' : nv ? `E · ${VSPEC[nv.kind].name} besteigen` : '';
+  const nv = !gs.driving && vehicles.length && player.alive ? nearVehicle() : null, vh = gs.driving ? 'E · Aussteigen' : nv ? `E · ${VSPEC[nv.kind].name} ${nv.driver ? '· ans Bord-MG' : 'besteigen'}` : '';
   if ($('vhint').textContent !== vh) $('vhint').textContent = vh;
   $('veh').classList.toggle('hidden', !gs.driving);
   if (gs.driving) {
     $('vname').textContent = VSPEC[gs.driving.kind].name;
     $('vhp').style.width = clamp(gs.driving.hp / VSPEC[gs.driving.kind].hp * 100, 0, 100) + '%';
-    $('vinfo').textContent = gs.driving.kind === 'tank' ? (gs.driving.fireCd > 0 ? `Lädt ${gs.driving.fireCd.toFixed(1)} s` : 'Kanone bereit') : gs.driving.air ? `${gs.driving.warn ? 'HOCHZIEHEN! · ' : ''}${Math.round(gs.driving.speed * 3.6)} km/h · ${Math.round(gs.driving.pos.y - groundH(gs.driving.pos.x, gs.driving.pos.z))} m · Bombe ${gs.driving.bombCd > 0 ? 'lädt' : 'bereit'}` : 'W halten zum Starten';
+    $('vinfo').textContent = gs.gunner ? 'Bordschütze · Maus zielt, Klick feuert' : gs.driving.kind === 'jeep' || gs.driving.kind === 'bike' ? `${Math.round(Math.abs(gs.driving.speed) * 3.6)} km/h${gs.driving.kind === 'bike' ? '' : gs.driving.gunner ? ` · am MG: ${gs.driving.gunner.name}` : ' · Klick feuert das MG'}` : gs.driving.kind === 'tank' ? (gs.driving.fireCd > 0 ? `Lädt ${gs.driving.fireCd.toFixed(1)} s` : 'Kanone bereit') : gs.driving.air ? `${gs.driving.warn ? 'HOCHZIEHEN! · ' : ''}${Math.round(gs.driving.speed * 3.6)} km/h · ${Math.round(gs.driving.pos.y - groundH(gs.driving.pos.x, gs.driving.pos.z))} m · Bombe ${gs.driving.bombCd > 0 ? 'lädt' : 'bereit'}` : 'W halten zum Starten';
   }
+  mark($('vaim'), gs.driving && player.alive ? gs.driving.aimP : null, gs.driving && gs.driving.aimOk);
+  mark($('vbomb'), gs.driving && player.alive ? gs.driving.bombP : null, false);
   drawRadar();
+}
+const _mk = new V3();
+function mark(el, p, ok) { // pin a marker of the head-up display to a point in the world
+  if (!p) { el.style.display = 'none'; return; }
+  camera.updateMatrixWorld();
+  _mk.copy(p).project(camera);
+  if (_mk.z > 1 || Math.abs(_mk.x) > 1.1 || Math.abs(_mk.y) > 1.1) { el.style.display = 'none'; return; }
+  el.style.display = 'block';
+  el.style.transform = `translate(${((_mk.x * 0.5 + 0.5) * innerWidth).toFixed(1)}px, ${((0.5 - _mk.y * 0.5) * innerHeight).toFixed(1)}px)`;
+  el.classList.toggle('ok', !!ok);
 }

@@ -127,7 +127,7 @@ export function addRemote(id, name) {
 }
 export function removeRemote(f) {
   if (votes.delete(f.id) && authority()) tallyVotes();
-  for (const v of vehicles) if (v.driver === f) { v.driver = null; v.net = null; if (authority() && v.air) destroyVehicle(v, null); }
+  for (const v of vehicles) if (v.gunner === f) v.gunner = null; else if (v.driver === f) { v.driver = null; v.net = null; if (authority() && v.air) destroyVehicle(v, null); }
   scene.remove(f.mesh.group); if (f.mesh.fig) f.mesh.fig.dispose();
   fighters.splice(fighters.indexOf(f), 1);
 }

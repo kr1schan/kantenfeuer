@@ -87,7 +87,7 @@ export function addBox(cx, cz, w, d, h, y0 = 0, color = gs.COL.slate, hp = 0, ne
 }
 // put a box where it belongs: at home, or out of the way of all collision tests when destroyed / outside the walls
 export function seatBox(b) {
-  const gone = b.dead || b.off, a = b.home.min, z = b.home.max, show = !gone && !b.hide;
+  const gone = b.dead || b.off || b.split, a = b.home.min, z = b.home.max, show = !gone && !b.hide;
   b.min.copy(a); b.max.copy(z);
   if (gone) { b.min.y -= 1000; b.max.y -= 1000; }
   _m4.makeScale(show ? z.x - a.x : 0, show ? z.y - a.y : 0, show ? z.z - a.z : 0).setPosition((a.x + z.x) / 2, (a.y + z.y) / 2, (a.z + z.z) / 2);
@@ -100,15 +100,17 @@ export function tintBox(b, k) { // visibly battered
   b.inst.instanceColor.needsUpdate = true;
 }
 // turn the collected boxes into a handful of instanced meshes (one draw call per surface)
+const PIECES = 1400;
 export function buildInstances() {
   for (const m of [...instGroup.children]) { instGroup.remove(m); m.dispose(); }
   const by = {};
   for (let i = 1; i < boxes.length; i++) (by[boxes[i].surf] ||= []).push(boxes[i]);
   for (const [surf, list] of Object.entries(by)) {
-    const mesh = new THREE.InstancedMesh(unitBox, SURF_MAT[surf], list.length);
+    const mesh = new THREE.InstancedMesh(unitBox, SURF_MAT[surf], list.length + (list.some((b) => b.hp > 0) ? PIECES : 0)); // room for the pieces shot out of them
     mesh.castShadow = mesh.receiveShadow = true;
     mesh.frustumCulled = false;
     list.forEach((b, k) => { b.inst = mesh; b.slot = k; mesh.setColorAt(k, _col.setHex(b.color)); });
+    mesh.count = list.length;
     instGroup.add(mesh);
   }
 }

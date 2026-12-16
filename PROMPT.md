@@ -35,15 +35,18 @@ Build me, in this empty folder, a self-contained, fast arena shooter for the bro
 
 ## Weapons
 
-**Arcade arsenal** (keys 1–7; original toys with a bang – fast like an arena shooter, with a wink; no copies of other games' weapons):
+**Arcade arsenal** (keys 1–8; original toys with a bang – fast like an arena shooter, with a wink; no copies of other games' weapons):
 
 1. **Tackermat 3000**: a yellow stapler on full auto. 50 nails, 13 damage, 780 shots a minute, hardly any recoil.
 2. **Blubber**: fires soap bubbles that fly straight and burst with a small splash (30 damage, 2.4 m); 24 per tank, 400 a minute. Bubbles under your own feet give a little hop.
 3. **Popcorn-Flinte**: 12 pellets with damage falling off over distance, pops like a bag of popcorn, and blows bots off their feet.
 4. **Flummi-Werfer**: lobs rubber balls that bounce three times (each bounce a higher note) or go off next to an enemy: 90 damage within 4.2 m.
 5. **Zitteraal**: hold to charge within 0.9 s, release for an instant bolt of lightning: 50 to 130 damage, a lingering cyan beam.
-6. **Rumms**: the rocket launcher (see below).
-7. **Throwing knife**.
+6. **Weitspucker**: the sniper rifle of the arcade game – a very long pea shooter with a brass telescope. 5 cherry stones, 88 damage (head ×3), 50 shots a minute, scope with a 20° field of view, inaccurate from the hip. Some kind of sniper rifle is always available.
+7. **Rumms**: the rocket launcher (see below).
+8. **Throwing knife**: a broad angular blade with a saw back, held up in a fist.
+
+Aiming (right mouse button) must leave the middle of the picture free with every weapon: the game measures each weapon model and lowers it until everything near the line of sight stays about 1.7° under the crosshair. Every weapon shows the gloved hands and forearms that hold it; the arms start inside the fists and leave the picture at the edge.
 
 Explosions and the Popcorn-Flinte throw bots through the air (other players only feel their own blasts). Kill banners name the weapon ("Festgetackert", "Weggeblubbert", "Geflummt", "Aufgepoppt", "Unter Strom"). Each weapon has its own first-person model in bright colours, built from boxes and cylinders, its own tracer and its own synthesised sound.
 
@@ -86,14 +89,18 @@ The weapons in hand are built from many boxes and cylinders (barrel, rail, sight
 - **Gelände (random):** a 300 × 300 m height field with hills, trees and rocks, mountains all around; steep slopes cannot be walked. A village in the middle, two bases, flat corridors as runways, two caves with a good loot box that can only be entered crouching.
 - **Fixed maps** (`src/maps.js`), original designs in the tradition of classic competitive shooter maps, 70 × 70 m, the same every round: **Karawanserei** (desert post under a bright sky with drifting dust: two bases, a long western route into a yard, a middle lane with a plaza, roofed tunnels in the east), **Güterhalle** (night and rain: a hall full of container aisles between two yards, side roads, gates and back doors), **Altstadt** (winter morning: narrow alleys, arcades and yards around a market square with a fountain). Each map is drawn as 35 lines of text, one letter per 2 m × 2 m square: building, open ground, roofed ground, doorway, window, crate, stacked crates, low wall, container, pillar, raised deck, lantern, team spawns, free-for-all spawns, loot, and the three conquest points. Neighbouring squares of the same kind are merged into one block; buildings get varied heights and colours and a lit window here and there. Each team spawns in its own base; in free-for-all all spawn points are used. The map is chosen in the menu next to "Stadt" and "Gelände" and takes part in the map vote.
 - Colour moods (evening, night, morning, desert day) with their own weather (embers, rain, snow, dust).
-- **Destructible world:** almost everything has health; roofs collapse when enough walls are missing, walkways when two of three supports are gone. Outer walls, stairs, the pedestal in the middle and the buildings of the fixed maps stay.
+- **Destructible world:** almost everything has health, and damage bites single cuboids out of it instead of removing whole blocks: a hit at a known spot adds up on that box until a bite of 0.6 m (larger for stronger hits, up to 3 m for blasts) is cut out on a 0.3 m grid; the box is replaced by the up to six cuboids around the hole, thin walls are shot right through. Pieces that no longer connect to the bottom of their box fall, and a box of which less than 40 % is left collapses completely. Every change is one world operation (destroy box / cut hole) that the host announces; all machines apply them in the same order, and late joiners replay the list. Roofs collapse when enough walls are missing, walkways when two of three supports are gone. Outer walls, stairs, the pedestal in the middle and the buildings of the fixed maps stay.
 - Jump pads only where they lead somewhere: in the random city a pad stands at the crossing next to a raised stand, a tower or (sometimes) a house and throws whoever steps on it onto that deck or roof; on the fixed maps pads stand next to containers, the ramp and buildings. A pad works out its throw from the target (up over the edge, down onto the spot), carries you all the way – also past the wall you rise along – and a notch on the pad shows the direction.
 - Loot boxes (picked up by walking into them, three rarities: first-aid kit, ammunition box, armour, speed boost, double damage).
 
-## Vehicles (outdoor map only, two tanks and one plane per base, E to get in and out)
+## Vehicles (outdoor map only; per base two tanks, one plane, two jeeps, two motorbikes; E to get in and out)
 
-- **Tank:** W/S drive, A/D steer, the mouse turns the turret, cannon with 2.8 s reload, drives through destructible walls, runs over enemies. Immune to bullets; only blasts (grenades, rockets, tank shells, bombs) hurt it.
-- **Plane:** W to take off, then it follows the view direction, W/S control the speed, machine gun and bombs (they fall almost straight down, keeping only a good fifth of the flying speed), ground warning, a flat slow landing is possible.
+All vehicles are built from many boxes (sloped armour, tracks with road wheels, canopy, undercarriage …) in the angular style of the game; open vehicles show a block figure for everybody on board.
+
+- **Tank:** W/S drive, A/D steer. The gun is laid on the spot under the crosshair (a ray from the camera finds it), the turret turns there and the barrel allows for the drop of the shell; a second marker shows where the shell will land and lights up when the gun is on target. Cannon with 2.8 s reload, drives through destructible walls, runs over enemies. Immune to bullets; only blasts (grenades, rockets, tank shells, bombs) hurt it.
+- **Plane:** W to take off, then it follows the view direction, W/S control the speed, machine gun and bombs; one marker shows where the guns point, a second one where a bomb released now would hit the ground (they fall almost straight down, keeping only a good fifth of the flying speed), ground warning, a flat slow landing is possible.
+- **Jeep:** fast (about 95 km/h), two seats. Alone the driver also fires the machine gun on the roll bar, which points wherever they look; a team mate who gets in mans the gun instead (team modes and co-op). A crash at speed costs armour.
+- **Motorbike:** the fastest vehicle (about 120 km/h), leans into bends, one rider, no weapon.
 - Vehicles are solid obstacles; you can stand on them, and they block each other.
 - Whoever sits in a vehicle is not hit directly and dies with it when it is destroyed. Destroyed vehicles return to base after 22 s, abandoned ones after 40 s.
 

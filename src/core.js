@@ -9,12 +9,12 @@ import { MAP_INFO } from './maps.js';
 import { tracers, sparks, puffGeo, PUFFS, CHUNKS, DECALS, clearDecals, CASINGS, weatherGeo, skyOnly, puddleGroup, smokes } from './fx/effects.js';
 import { makeFighter, figMat, BOT_DEFS, BOT_LOOKS, makeBodyMesh, colourBox, refreshLooks, fighters, teamScore } from './game/fighters.js';
 import { cleanLook, loadFigures, zonesOf, heightOf } from './figures.js';
-import { WEAPONS, WEAPONS_SOBER, ARCADE_SLOTS, vmRoot, GUN_MAT, GUN_SPECS, gunPart, flash, startReload, throwNade, throwSpecial, selectWeapon, special, projs } from './game/weapons.js';
+import { WEAPONS, WEAPONS_SOBER, ARCADE_SLOTS, vmRoot, GUN_MAT, GUN_SPECS, gunPart, sightLine, flash, startReload, throwNade, throwSpecial, selectWeapon, special, projs } from './game/weapons.js';
 import { vGroup, useVehicle, vehicles } from './game/vehicles.js';
 import { conqGroup, conq } from './modes/conquest.js';
 import { chatSend, chatClose } from './net/chat.js';
 import { PRIMARIES, setRules, applyRules, ops, tac } from './modes/tactical.js';
-import { lootGroup, lootMats, loot } from './game/loot.js';
+import { lootGroup, lootMats, loot, hitBox, boxDamage } from './game/loot.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BIND_DEF, drawKeys, keys, input, locked } from './ui/input.js';
 import { tone, ensureAudio } from './fx/audio.js';
@@ -419,13 +419,14 @@ gs.hitT = 0;
 vmScene.add(vmRoot);
 
 for (const [k, color, rough, metal, emit] of [['st', 0x23262e, 0.5, 0.5], ['gm', 0x343a46, 0.55, 0.4], ['po', 0x17191e, 0.85, 0.02], ['wd', 0x7a4e2c, 0.7, 0], ['ol', 0x435140, 0.75, 0.05],
-  ['sv', 0xaab2be, 0.38, 0.7], ['br', 0xc09a44, 0.4, 0.7], ['gl', 0x12325a, 0.1, 0.9], ['ac', 0xff7a59, 0.5, 0.1, 0.35], ['mt', 0x5ee0d0, 0.5, 0.1, 0.45], ['gv', 0x15171c, 0.95, 0], ['sl', 0x353f2e, 0.95, 0],
+  ['sv', 0xaab2be, 0.38, 0.7], ['br', 0xc09a44, 0.4, 0.7], ['gl', 0x12325a, 0.1, 0.9], ['ac', 0xff7a59, 0.5, 0.1, 0.35], ['mt', 0x5ee0d0, 0.5, 0.1, 0.45], ['gv', 0x15171c, 0.95, 0], ['kn', 0x2c303a, 0.8, 0.1], ['sl', 0x1f6f78, 0.95, 0], ['cf', 0x5ee0d0, 0.7, 0, 0.2],
   ['ye', 0xffd23c, 0.5, 0.1, 0.25], ['pk', 0xff5fa2, 0.5, 0.1, 0.3], ['bl', 0x49c8ff, 0.3, 0.1, 0.7], ['gn', 0x7fd35c, 0.5, 0.1, 0.2], ['rd', 0xe23b3b, 0.5, 0.1, 0.15], ['wh', 0xf4f1e8, 0.6, 0]]) {
   GUN_MAT[k] = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, emissive: emit ? color : 0x000000, emissiveIntensity: emit || 0, envMapIntensity: 0.5 });
 }
 
-export const guns = GUN_SPECS.map((spec) => {
+export const guns = GUN_SPECS.map((spec, i) => {
   const g = new THREE.Group();
+  sightLine(spec, WEAPONS[i].melee, WEAPONS[i].scope);
   gunPart(g, [...spec.body, ...spec.hands]);
   for (const key of ['mag', 'boltParts']) {
     if (!spec[key]) continue;
@@ -645,7 +646,7 @@ gs.rebinding = ''; // the action that is waiting for its new key
 addEventListener('keydown', (e) => { // the next key pressed becomes the key of the action that is waiting
   if (!gs.rebinding) return;
   e.preventDefault(); e.stopImmediatePropagation();
-  if (e.code !== 'Escape' && !/^(Digit[1-7]|Meta|OS)/.test(e.code)) {
+  if (e.code !== 'Escape' && !/^(Digit[1-8]|Meta|OS)/.test(e.code)) {
     const other = Object.keys(bind).find((a) => bind[a] === e.code && a !== gs.rebinding);
     if (other) bind[other] = bind[gs.rebinding]; // two actions never share a key: they swap
     bind[gs.rebinding] = e.code;
@@ -972,7 +973,7 @@ buildMap(newSeed());
 for (const b of bots) { spawn(b); animate(b, 0); }
 refreshWeaponHud();
 if (DEBUG) {
-  window.game = { get pads() { return gs.pads; }, refreshLooks, zonesOf, heightOf, story, startMission, cut, cutEnd, storyFinish, get info() { return renderer.info; }, set pitch(v) { gs.pitch = v; }, scene, player, onKill, fighters, profile, ammo, get charge() { return gs.charge; }, ops, loadout, mags, get tac() { return tac(); }, get slots() { return gs.slots; }, get cur() { return gs.cur; }, setRules, conq, startRound, switchTeam, chatSend, castVote, get lobby() { return gs.lobby; }, vehicles, useVehicle, get driving() { return gs.driving; }, groundH, get mapKind() { return gs.mapKind; }, setKind, get weather() { return gs.COL.weather; }, smokes, special, throwSpecial, glowDefs, get blindT() { return gs.blindT; }, get gameMode() { return gs.gameMode; }, teamScore, aoPass, renderer, THREE, loot, boxes, isFree: (x, z) => !blocked[cellOf(z) * gs.N + cellOf(x)], get info() { return renderer.info; }, get S() { return gs.S; }, get attempts() { return gs.mapAttempts; }, get botLevel() { return gs.botLevel; }, get spawns() { return gs.SPAWNS; }, get mapName() { return gs.mapName; }, get mapSeed() { return gs.mapSeed; }, get boxCount() { return boxes.length; }, player, bots, fighters, net, keys, input, sendTo, sendHost, projs, throwNade, selectWeapon, hurtFx, set pitch(v) { gs.pitch = v; }, hostRoom, joinRoom, startSolo, leaveSession, update, setState,
+  window.game = { WEAPONS, setMode, hitBox, boxDamage, get worldOps() { return gs.worldOps; }, get gunner() { return gs.gunner; }, camera, get pads() { return gs.pads; }, refreshLooks, zonesOf, heightOf, story, startMission, cut, cutEnd, storyFinish, get info() { return renderer.info; }, set pitch(v) { gs.pitch = v; }, scene, player, onKill, fighters, profile, ammo, get charge() { return gs.charge; }, ops, loadout, mags, get tac() { return tac(); }, get slots() { return gs.slots; }, get cur() { return gs.cur; }, setRules, conq, startRound, switchTeam, chatSend, castVote, get lobby() { return gs.lobby; }, vehicles, useVehicle, get driving() { return gs.driving; }, groundH, get mapKind() { return gs.mapKind; }, setKind, get weather() { return gs.COL.weather; }, smokes, special, throwSpecial, glowDefs, get blindT() { return gs.blindT; }, get gameMode() { return gs.gameMode; }, teamScore, aoPass, renderer, THREE, loot, boxes, isFree: (x, z) => !blocked[cellOf(z) * gs.N + cellOf(x)], get info() { return renderer.info; }, get S() { return gs.S; }, get attempts() { return gs.mapAttempts; }, get botLevel() { return gs.botLevel; }, get spawns() { return gs.SPAWNS; }, get mapName() { return gs.mapName; }, get mapSeed() { return gs.mapSeed; }, get boxCount() { return boxes.length; }, player, bots, fighters, net, keys, input, sendTo, sendHost, projs, throwNade, selectWeapon, hurtFx, set pitch(v) { gs.pitch = v; }, hostRoom, joinRoom, startSolo, leaveSession, update, setState,
     get state() { return gs.state; }, get mode() { return gs.mode; }, get timeLeft() { return gs.timeLeft; }, set timeLeft(v) { gs.timeLeft = v; } };
   if (location.search.includes('debug=auto')) {
     startSolo();

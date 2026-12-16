@@ -33,6 +33,11 @@
   #crosshair .u { width: 2px; height: 8px; left: -1px; bottom: var(--gap); }
   #crosshair .d { width: 2px; height: 8px; left: -1px; top: var(--gap); }
   #crosshair .c { width: 2px; height: 2px; left: -1px; top: -1px; }
+  #vaim, #vbomb { position: absolute; left: 0; top: 0; width: 0; height: 0; display: none; pointer-events: none; }
+  #vaim::before { content: ""; position: absolute; left: -17px; top: -17px; width: 30px; height: 30px; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .55), inset 0 0 0 1px rgba(0, 0, 0, .55); clip-path: polygon(0 0, 35% 0, 35% 100%, 65% 100%, 65% 0, 100% 0, 100% 35%, 0 35%, 0 65%, 100% 65%, 100% 100%, 0 100%); }
+  #vaim.ok::before { border-color: var(--accent); }
+  #vbomb::before { content: ""; position: absolute; left: -9px; top: -9px; width: 14px; height: 14px; border: 2px solid #ffd23c; transform: rotate(45deg); box-shadow: 0 0 0 1px rgba(0, 0, 0, .55); }
+  #vbomb::after { content: "BOMBE"; position: absolute; left: 14px; top: -7px; font-size: 11px; font-weight: 700; letter-spacing: .1em; color: #ffd23c; text-shadow: 0 1px 0 #000; }
   #reloadring { position: absolute; left: 50%; top: 50%; width: 64px; height: 64px; margin: -32px; opacity: 0; transform: rotate(-90deg); transition: opacity .12s; }
   #reloadring circle { fill: none; stroke-width: 2.5; }
   #reloadring .bg { stroke: rgba(255, 255, 255, .18); }
@@ -436,6 +441,7 @@
   <div id="lowhp"></div>
   <div id="vignette"></div>
   <div id="dmgdirs"><div class="dd"><i></i></div><div class="dd"><i></i></div><div class="dd"><i></i></div><div class="dd"><i></i></div></div>
+  <div id="vaim"></div><div id="vbomb"></div>
   <div id="crosshair"><i class="l"></i><i class="r"></i><i class="u"></i><i class="d"></i><i class="c"></i></div>
   <svg id="reloadring" viewBox="0 0 44 44"><circle class="bg" cx="22" cy="22" r="18"/><circle id="reloadarc" cx="22" cy="22" r="18"/></svg>
   <div id="hitmarker"></div>

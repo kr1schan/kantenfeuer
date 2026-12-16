@@ -14,7 +14,7 @@ const KEY_LABEL = { Space: 'Leertaste', Enter: 'Enter', Tab: 'Tab', ShiftLeft: '
 const keyLabel = (code) => KEY_LABEL[code] || code.replace(/^Key/, '').replace(/^Digit/, '').replace(/^Numpad/, 'Num ');
 // the action that is waiting for its new key
 export function drawKeys() {
-  const fixed = [['Maus', 'Zielen und Feuern'], ['Rechtsklick', 'Visier · Messer werfen'], ['1–7 · Mausrad', 'Waffe wählen'], ['Esc', 'Menü']];
+  const fixed = [['Maus', 'Zielen und Feuern'], ['Rechtsklick', 'Visier · Messer werfen'], ['1–8 · Mausrad', 'Waffe wählen'], ['Esc', 'Menü']];
   $('keylist').innerHTML = BIND_GROUPS.map(([title, list]) => `<div><span class="lbl cardhead">${title}</span>${list.map((a) => `<span><button data-a="${a}" class="${gs.rebinding === a ? 'wait' : ''}">${gs.rebinding === a ? 'Taste drücken …' : esc(keyLabel(bind[a]))}</button>${BIND_NAME[a]}</span>`).join('')}${title === 'Sonstiges' ? fixed.map(([k, t]) => `<span><kbd>${k}</kbd>${t}</span>`).join('') : ''}</div>`).join('');
   $('tips').innerHTML = `<span><kbd>${esc(keyLabel(bind.fwd) + keyLabel(bind.left) + keyLabel(bind.back) + keyLabel(bind.right))}</kbd>Laufen</span><span><kbd>${esc(keyLabel(bind.jump))} halten</kbd>Bunnyhop</span><span><kbd>Rechtsklick</kbd>Visier</span><span><kbd>${esc(keyLabel(bind.nade))}</kbd>Granate</span><span><kbd>${esc(keyLabel(bind.smoke))}</kbd>Rauch</span><span><kbd>${esc(keyLabel(bind.flash))}</kbd>Blenden</span>`;
 }

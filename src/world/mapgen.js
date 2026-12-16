@@ -294,7 +294,8 @@ function generate(seed) {
       crates(bx + 26, bz + 16); crates(bx - 8, bz - 6);
       addBox(bx + 24, bz - 4, 6.2, 2.6, 2.6, 0, gs.COL.coral, 700, null, 'metal');
       loot(bx + 16, bz + 6); loot(bx - 8, bz + 2);
-      vehicleDefs.push({ kind: 'tank', x: bx - 13, z: bz - 10, yaw: 0, team: 1 }, { kind: 'tank', x: bx + 18, z: bz - 10, yaw: 0, team: 1 }, { kind: 'plane', x: bx + 6, z: bz + 20, yaw: 0, team: 1 }); // the plane faces down the runway
+      vehicleDefs.push({ kind: 'tank', x: bx - 13, z: bz - 10, yaw: 0, team: 1 }, { kind: 'tank', x: bx + 18, z: bz - 10, yaw: 0, team: 1 }, { kind: 'plane', x: bx + 6, z: bz + 20, yaw: 0, team: 1 },
+        { kind: 'jeep', x: bx + 3, z: bz - 12, yaw: 0, team: 1 }, { kind: 'jeep', x: bx - 26, z: bz - 4, yaw: 0, team: 1 }, { kind: 'bike', x: bx + 9, z: bz - 13, yaw: 0, team: 1 }, { kind: 'bike', x: bx - 3, z: bz - 13, yaw: 0, team: 1 }); // the plane faces down the runway
     });
     sym(0, () => { // a cave: a rock chamber you can only crawl into, with the good loot
       const cx = 62, cz = 38;

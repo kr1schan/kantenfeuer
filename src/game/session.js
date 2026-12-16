@@ -196,7 +196,7 @@ export function shotFx(m) { // tracer + sound of somebody else's shot
   if (f && f.clown) { confetti(_a); confetti(_b); const sp = spatial(_a.x, _a.z, 80); if (sp.vol > 0.02) honk(); return; }
   const from = f && f !== player && f.alive && !f.inVeh && f.mesh && f.mesh.fig && f.mesh.group.visible && f.mesh.fig.root.visible ? f.mesh.fig.muzzle(_mz) : _a; // out of the barrel, not out of the head
   const fx = WEAPONS[m.w] && SHOT_FX[WEAPONS[m.w].fx];
-  if (fx) addTracer(from, _b, fx[0], fx[1], fx[2]); else if (m.w === 1) addTracer(from, _b, 0xbfe8ff, 0.9, 0.035); else addTracer(from, _b, f && f.kind === 'bot' ? f.color : 0xffe9a8);
+  if (fx) addTracer(from, _b, fx[0], fx[1], fx[2]); else if (WEAPONS[m.w] && WEAPONS[m.w].scope) addTracer(from, _b, 0xbfe8ff, 0.9, 0.035); else addTracer(from, _b, f && f.kind === 'bot' ? f.color : 0xffe9a8);
   muzzleLight(from, false);
   const sp = spatial(_a.x, _a.z, m.q ? 28 : 80);
   sfxShot(sp.vol * (m.q ? 0.2 : 0.7), m.q ? 1.8 : 1.15, sp.pan);

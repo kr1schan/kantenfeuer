@@ -32,8 +32,9 @@ export const WEAPONS = [
   { name: 'Popcorn-Flinte · pustet Gegner weg', short: 'Popcorn', mag: 5, move: 1, dmg: 10, headMult: 1.3, rpm: 85, auto: false, spread: 0.085, adsSpread: 0.07, recoil: 0.06, reload: 2.0, adsFov: 72, pellets: 12, falloff: true, pitch: 0.9, fx: 'pop', punt: 10 },
   { name: 'Flummi-Werfer · hüpft, dann knallt’s', short: 'Flummi', mag: 4, move: 0.95, proj: 'u', projSpeed: 25, rpm: 110, auto: false, spread: 0, adsSpread: 0, recoil: 0.03, reload: 2.4, adsFov: 70, pellets: 1 },
   { name: 'Zitteraal · halten lädt auf', short: 'Zitteraal', mag: 4, move: 0.95, dmg: 50, headMult: 1.6, rpm: 70, auto: false, spread: 0.004, adsSpread: 0, recoil: 0.05, reload: 2.4, adsFov: 40, pellets: 1, pitch: 0.5, charge: 0.9, chargeMult: 2.6, fx: 'zap', punt: 5 },
+  { name: 'Weitspucker · Kirschkern mit Zielfernrohr', short: 'Weitspucker', mag: 5, move: 0.92, dmg: 88, headMult: 3, rpm: 50, auto: false, spread: 0.06, adsSpread: 0, recoil: 0.045, reload: 2.4, adsFov: 20, pellets: 1, scope: true, pitch: 0.7, punt: 4 },
 ];
-export const ARCADE_SLOTS = [8, 9, 10, 11, 12, 4, 3]; // what everybody carries under arcade rules
+export const ARCADE_SLOTS = [8, 9, 10, 11, 12, 13, 4, 3]; // what everybody carries under arcade rules
 // what everybody carries under arcade rules
 export const WEAPONS_SOBER = [
   { name: 'Donner Revolver · halten lädt auf', short: 'Donner', mag: 6, move: 1.06, dmg: 40, headMult: 2, rpm: 110, auto: false, spread: 0.018, adsSpread: 0.005, recoil: 0.04, reload: 2.2, adsFov: 66, pellets: 1, pitch: 0.75, charge: 1.1, chargeMult: 2.4 },
@@ -44,6 +45,7 @@ export const special = { s: 1, f: 1, sT: 0, fT: 0 }; // smoke (Q) and flash (F):
 let switchDur = 0.28;
 // revolver charge 0..1
 let switchT = 0, flashT = 0, bobT = 0;
+const NO_ROT = [0, 0, 0];
 let dmgDirT = 0, dmgDirAngle = 0;
 export const vmRoot = new THREE.Group();
 // ---- first-person weapon models: built from boxes and cylinders, merged per material; magazine and bolt can move
@@ -57,9 +59,20 @@ export function gunPart(parent, parts) { // one mesh per material
   for (const p of parts) (by[p.m] ||= []).push(p.geo());
   for (const m in by) parent.add(new THREE.Mesh(mergeGeometries(by[m]), GUN_MAT[m]));
 }
-const hand = (x, y, z) => [B(0.06, 0.07, 0.085, x, y, z, 'gv'), B(0.035, 0.025, 0.07, x, y + 0.04, z - 0.03, 'gv')];
-const sleeveR = (x, y, z) => [B(0.062, 0.062, 0.34, x + 0.04, y - 0.09, z + 0.19, 'sl', -0.28)];
-const sleeveL = (x, y, z) => [B(0.055, 0.055, 0.24, x - 0.05, y - 0.13, z + 0.07, 'sl', -0.95)];
+// a box stretched from one point to another: forearms
+const _zAxis = new THREE.Vector3(0, 0, 1), _q = new THREE.Quaternion();
+const limb = (a, b, t, m) => ({ m, geo: () => {
+  const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), len = d.length();
+  return new THREE.BoxGeometry(t, t, len).applyQuaternion(_q.setFromUnitVectors(_zAxis, d.normalize())).translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
+} });
+// a gloved fist at (x, y, z) and the forearm that belongs to it: the arm starts inside the fist and leaves the picture at the bottom
+const hand = (x, y, z) => [B(0.066, 0.076, 0.09, x, y, z, 'gv'), B(0.072, 0.022, 0.07, x, y + 0.022, z - 0.012, 'kn'), B(0.03, 0.03, 0.06, x - 0.03, y + 0.03, z - 0.03, 'gv')];
+const arm = (x, y, z, ex, ey, ez) => {
+  const a = [x, y - 0.01, z + 0.02], e = [x + ex, y + ey, z + ez], k = 0.2;
+  return [limb(a, e, 0.074, 'sl'), limb([a[0] + ex * 0.06, a[1] + ey * 0.06, a[2] + ez * 0.06], [a[0] + ex * k, a[1] + ey * k, a[2] + ez * k], 0.084, 'cf')];
+};
+const sleeveR = (x, y, z) => arm(x, y, z, 0.3, -0.16, 0.5);
+const sleeveL = (x, y, z) => arm(x, y, z, -0.34, -0.2, 0.46);
 export const GUN_SPECS = [
   { // 0 · VK-7 assault rifle
     ads: [0, -0.089, -0.34], muzzle: [0.006, -0.71], bolt: 0.035,
@@ -96,11 +109,14 @@ export const GUN_SPECS = [
     boltParts: [B(0.066, 0.058, 0.17, 0, -0.02, -0.3, 'wd'), ...row(5, -0.36, 0.03, (z) => B(0.068, 0.062, 0.008, 0, -0.02, z, 'po'))], // the pump
     hands: [...hand(0.004, -0.115, 0.17), ...sleeveR(0.004, -0.115, 0.17)], pumpHand: [...hand(-0.002, -0.075, -0.3), ...sleeveL(-0.002, -0.075, -0.3)],
   },
-  { // 3 · throwing knife
-    ads: [0.22, -0.2, -0.45], muzzle: [0, 0], bolt: 0,
-    body: [B(0.006, 0.046, 0.19, 0, 0.012, -0.19, 'sv'), B(0.006, 0.03, 0.07, 0, 0.004, -0.31, 'sv', -0.12), B(0.008, 0.008, 0.15, 0, 0.022, -0.19, 'st'), B(0.004, 0.012, 0.2, 0, -0.012, -0.2, 'gl'),
-      B(0.074, 0.022, 0.022, 0, 0, -0.085, 'st'), B(0.028, 0.042, 0.12, 0, 0, -0.02, 'po'), ...row(4, -0.06, 0.026, (z) => B(0.031, 0.045, 0.008, 0, 0, z, 'ac')), B(0.032, 0.048, 0.022, 0, 0, 0.048, 'st')],
-    hands: [...hand(0.004, -0.02, -0.02), ...sleeveR(0.004, -0.02, -0.02)],
+  { // 3 · throwing knife: a broad angular blade in a fist, held up where it can be seen
+    ads: [0.25, -0.235, -0.5], hip: [0.25, -0.235, -0.5], rot: [0.5, 0.22, -0.1], muzzle: [0, 0], bolt: 0,
+    body: [B(0.01, 0.062, 0.2, 0, 0.012, -0.19, 'sv'), B(0.01, 0.04, 0.09, 0, 0.026, -0.315, 'sv', -0.2), B(0.01, 0.04, 0.1, 0, -0.002, -0.31, 'sv', 0.36), // blade and its point
+      B(0.004, 0.014, 0.2, 0, -0.022, -0.19, 'wh'), B(0.004, 0.014, 0.1, 0, -0.016, -0.31, 'wh', 0.36), // the ground edge
+      B(0.014, 0.012, 0.15, 0, 0.022, -0.17, 'st'), ...row(4, -0.25, 0.035, (z) => B(0.012, 0.014, 0.014, 0, 0.046, z, 'st')), // fuller and saw back
+      B(0.022, 0.11, 0.022, 0, 0.004, -0.082, 'br'), B(0.03, 0.03, 0.03, 0, 0.06, -0.082, 'br'), B(0.03, 0.03, 0.03, 0, -0.052, -0.082, 'br'), // guard
+      B(0.032, 0.046, 0.13, 0, 0, -0.005, 'po'), ...row(3, -0.05, 0.03, (z) => B(0.036, 0.05, 0.01, 0, 0, z, 'ac')), B(0.04, 0.056, 0.026, 0, 0, 0.07, 'br'), B(0.016, 0.016, 0.02, 0, 0, 0.09, 'ac')],
+    hands: [B(0.066, 0.08, 0.09, 0.004, -0.002, 0, 'gv'), B(0.072, 0.022, 0.07, 0.004, 0.02, -0.008, 'kn'), B(0.03, 0.034, 0.05, -0.03, 0.02, -0.03, 'gv'), ...arm(0.004, -0.005, 0.01, 0.16, -0.3, 0.5)],
   },
   { // 4 · rocket launcher
     ads: [-0.078, -0.118, -0.3], muzzle: [0.02, -0.63], bolt: 0,
@@ -112,7 +128,7 @@ export const GUN_SPECS = [
     hands: [...hand(0.004, -0.125, -0.105), ...sleeveR(0.004, -0.125, -0.105), ...hand(-0.002, -0.118, -0.31), ...sleeveL(-0.002, -0.118, -0.31)],
   },
   { // 5 · P9 pistol
-    ads: [0, -0.073, -0.34], muzzle: [0.036, -0.22], bolt: 0.04,
+    hip: [0.17, -0.1, -0.46], ads: [0, -0.073, -0.34], muzzle: [0.036, -0.22], bolt: 0.04,
     body: [B(0.03, 0.03, 0.17, 0, 0, -0.09, 'po'), B(0.034, 0.115, 0.052, 0, -0.064, -0.02, 'po', 0.2), ...row(4, -0.1, 0.02, (z) => B(0.036, 0.008, 0.03, 0, z, -0.012 - (z + 0.1) * 0.2, 'st')),
       B(0.01, 0.008, 0.07, 0, -0.022, -0.085, 'po'), B(0.006, 0.026, 0.008, 0, -0.012, -0.07, 'st'), B(0.036, 0.012, 0.056, 0, -0.124, -0.008, 'ac'), B(0.014, 0.012, 0.03, 0, -0.012, -0.16, 'po')],
     boltParts: [B(0.033, 0.04, 0.2, 0, 0.035, -0.1, 'gm'), ...row(5, -0.03, 0.012, (z) => B(0.035, 0.03, 0.005, 0, 0.035, z, 'st')), B(0.008, 0.012, 0.008, 0, 0.06, -0.19, 'sv'), B(0.022, 0.012, 0.008, 0, 0.06, -0.012, 'st'), C(0.008, 0.02, 0, 0.036, -0.205, 'st'), B(0.004, 0.018, 0.05, 0.016, 0.04, -0.1, 'st')],
@@ -129,7 +145,7 @@ export const GUN_SPECS = [
     hands: [...hand(0.004, -0.11, 0.095), ...sleeveR(0.004, -0.11, 0.095), ...hand(-0.002, -0.115, -0.09), ...sleeveL(-0.002, -0.115, -0.09)],
   },
   { // 7 · Donner revolver: the cylinder turns and the hammer comes back while it is wound up
-    ads: [0, -0.096, -0.34], muzzle: [0.045, -0.33], bolt: 0.022, cyl: [0, 0.036, -0.075],
+    hip: [0.17, -0.1, -0.46], ads: [0, -0.096, -0.34], muzzle: [0.045, -0.33], bolt: 0.022, cyl: [0, 0.036, -0.075],
     body: [B(0.028, 0.014, 0.12, 0, -0.004, -0.075, 'gm'), B(0.022, 0.012, 0.13, 0, 0.078, -0.075, 'gm'), B(0.03, 0.09, 0.03, 0, 0.036, 0.0, 'gm'), B(0.03, 0.09, 0.022, 0, 0.036, -0.135, 'gm'),
       C(0.014, 0.19, 0, 0.046, -0.235, 'st'), B(0.016, 0.022, 0.17, 0, 0.022, -0.225, 'st'), B(0.006, 0.016, 0.014, 0, 0.068, -0.32, 'ac'), C(0.016, 0.012, 0, 0.046, -0.325, 'sv'),
       B(0.007, 0.012, 0.01, 0.009, 0.09, -0.015, 'st'), B(0.007, 0.012, 0.01, -0.009, 0.09, -0.015, 'st'),
@@ -176,7 +192,34 @@ export const GUN_SPECS = [
     boltParts: [B(0.022, 0.022, 0.05, 0.036, 0.03, 0.0, 'ye')],
     hands: [...hand(0.004, -0.115, 0.125), ...sleeveR(0.004, -0.115, 0.125), ...hand(-0.002, -0.06, -0.26), ...sleeveL(-0.002, -0.06, -0.26)],
   },
+  { // 13 · Weitspucker: a very long pea shooter with a brass telescope and a hopper of cherry stones
+    ads: [0, -0.125, -0.36], muzzle: [0.01, -0.95], bolt: 0.07,
+    body: [B(0.056, 0.072, 0.4, 0, 0, 0, 'gn'), B(0.03, 0.03, 0.72, 0, 0.01, -0.55, 'wd'), ...row(4, -0.8, 0.17, (z) => B(0.038, 0.038, 0.022, 0, 0.01, z, 'br')), B(0.05, 0.05, 0.06, 0, 0.01, -0.92, 'rd'),
+      B(0.06, 0.05, 0.3, 0, -0.014, -0.3, 'wd'), B(0.062, 0.062, 0.32, 0, 0.098, -0.03, 'br'), B(0.08, 0.08, 0.07, 0, 0.098, -0.21, 'br'), B(0.064, 0.064, 0.006, 0, 0.098, -0.247, 'gl'),
+      B(0.05, 0.05, 0.06, 0, 0.098, 0.16, 'st'), B(0.04, 0.04, 0.006, 0, 0.098, 0.192, 'gl'), B(0.03, 0.03, 0.03, 0, 0.144, -0.03, 'rd'), B(0.016, 0.05, 0.024, 0, 0.05, -0.13, 'st'), B(0.016, 0.05, 0.024, 0, 0.05, 0.08, 'st'),
+      B(0.05, 0.084, 0.3, 0, -0.022, 0.34, 'wd'), B(0.056, 0.1, 0.022, 0, -0.022, 0.5, 'po'), B(0.042, 0.105, 0.05, 0, -0.088, 0.14, 'wd', 0.3), B(0.01, 0.008, 0.08, 0, -0.042, 0.05, 'st'), B(0.006, 0.028, 0.008, 0, -0.028, 0.07, 'st'),
+      B(0.054, 0.012, 0.12, 0, 0.022, 0.2, 'ye')],
+    mag: [B(0.05, 0.07, 0.09, 0, -0.068, -0.04, 'rd'), B(0.054, 0.012, 0.094, 0, -0.106, -0.04, 'ye'), B(0.02, 0.02, 0.02, 0.012, -0.024, -0.03, 'gn')],
+    boltParts: [B(0.05, 0.013, 0.013, 0.046, 0.03, 0.1, 'sv'), B(0.024, 0.024, 0.024, 0.078, 0.026, 0.1, 'rd')],
+    hands: [...hand(0.004, -0.112, 0.155), ...sleeveR(0.004, -0.112, 0.155), ...hand(-0.002, -0.075, -0.28), ...sleeveL(-0.002, -0.075, -0.28)],
+  },
 ];
+// aiming must leave the middle of the picture free: lower the gun until everything near the line of sight stays under the crosshair
+export function sightLine(spec, melee, scope) {
+  if (melee || scope) return;
+  const M = 0.03, [ax, , az] = spec.ads; // tangent of the free angle under the crosshair
+  let y = Infinity;
+  for (const key of ['body', 'mag', 'boltParts']) for (const part of spec[key] || []) {
+    const g = part.geo(), pos = g.getAttribute('position'), off = key === 'mag' && spec.cyl ? spec.cyl : [0, 0, 0];
+    for (let i = 0; i < pos.count; i++) {
+      const depth = -(az + pos.getZ(i) + off[2]);
+      if (depth > 0.06 && Math.abs(ax + pos.getX(i) + off[0]) < 0.03 + depth * 0.05) y = Math.min(y, -M * depth - pos.getY(i) - off[1]);
+    }
+    g.dispose();
+  }
+  if (y < Infinity) spec.ads[1] = y;
+}
+export const HIP = [0.19, -0.15, -0.52];
 const BIG_ROCKET = { r: 5.5, dmg: 150, veh: 230 };
 const BUBBLE = { r: 2.4, dmg: 30, veh: 20, box: 40, push: 7, soft: 0x7fe9ff }, FLUMMI = { r: 4.2, dmg: 90, veh: 110, box: 260, push: 13 };
 export const flash = new THREE.Group();
@@ -275,7 +318,7 @@ function playerShoot(w) {
       if (gs.mode === 'client') { sendHost({ t: 'hit', v: victim.id, dmg: r2(dmg), head, z: zone }); noteHit(victim, dmg); }
       else damage(victim, player, dmg, head, zone);
       hitAny = true; headAny = headAny || head; totalDmg += dmg;
-    } else if (best < 220) { addSparks(end, 0xffd9a0, 3); addDecal(end, wallBox, rand(0.12, 0.2)); hitBox(wallBox, w.falloff ? w.dmg * 0.7 : w.dmg); }
+    } else if (best < 220) { addSparks(end, 0xffd9a0, 3); addDecal(end, wallBox, rand(0.12, 0.2)); hitBox(wallBox, w.falloff ? w.dmg * 0.7 : w.dmg, end); }
   }
   if (hitAny) {
     stat.hits++;
@@ -467,11 +510,12 @@ export function explode(pos, owner, mine, big = null) { // big: tank shell or bo
     if (f !== player) hitFeedback(dmg, false);
     dealDamage(f, dmg, false, 'nade');
   }
-  for (let i = 5; i < boxes.length; i++) { // blast damage to destructible cover
+  for (let i = 5, n = boxes.length; i < n; i++) { // blast damage to destructible cover: it bites into the nearest spot of everything in reach
     const b = boxes[i];
-    if (!(b.hp > 0) || b.dead) continue;
-    const d = Math.hypot(Math.max(b.min.x - pos.x, 0, pos.x - b.max.x), Math.max(b.min.y - pos.y, 0, pos.y - b.max.y), Math.max(b.min.z - pos.z, 0, pos.z - b.max.z));
-    if (d < blastR * 0.67) hitBox(i, (big ? big.box ?? 700 : 320) * (1 - d / (blastR * 0.67)));
+    if (!(b.hp > 0) || b.dead || b.split) continue;
+    _lo.set(clamp(pos.x, b.min.x, b.max.x), clamp(pos.y, b.min.y, b.max.y), clamp(pos.z, b.min.z, b.max.z));
+    const d = _lo.distanceTo(pos);
+    if (d < blastR * 0.67) hitBox(i, (big ? big.box ?? 700 : 320) * (1 - d / (blastR * 0.67)), _lo);
   }
   for (const v of vehicles) { // vehicles caught in the blast
     if (!v.alive) continue;
@@ -568,7 +612,7 @@ export function updateProjs(dt) {
       addSparks(p.pos, victim.color, 10, 1.6);
       scene.remove(p.mesh); projs.splice(i, 1);
       if (p.mine && !immune(victim)) { hitFeedback(100, false); dealDamage(victim, 100, false, 'knife'); }
-    } else { p.stuck = true; p.life = 4; addSparks(p.pos, 0xdfe6f5, 5, 1.6); if (p.mine) hitBox(wallBox, 45); }
+    } else { p.stuck = true; p.life = 4; addSparks(p.pos, 0xdfe6f5, 5, 1.6); if (p.mine) hitBox(wallBox, 45, p.pos); }
   }
 }
 export function projFx(m) { // somebody else threw something: show it, the thrower decides about damage
@@ -622,17 +666,18 @@ export function updateViewmodel(dt) {
   gs.vmKick = Math.max(0, gs.vmKick - dt * 9);
   const bob = (1 - gs.ads * 0.85) * Math.min(sp / 7, 1);
   const spec = GUN_SPECS[gs.cur], sway = Math.sin(uTime.value * 1.3) * 0.0025 * (1 - gs.ads); // a hint of breathing
-  let x = lerp(0.24, spec.ads[0], gs.ads) + Math.cos(bobT * 0.5) * 0.008 * bob;
-  let y = lerp(-0.23, spec.ads[1], gs.ads) + Math.abs(Math.sin(bobT * 0.5)) * 0.012 * bob - player.vel.y * 0.0025 + sway;
-  let z = lerp(-0.6, spec.ads[2], gs.ads) + gs.vmKick * 0.06;
-  let rx = gs.vmKick * 0.09, rz = 0;
+  const hip = spec.hip || HIP, rot = spec.rot || NO_ROT;
+  let x = lerp(hip[0], spec.ads[0], gs.ads) + Math.cos(bobT * 0.5) * 0.008 * bob;
+  let y = lerp(hip[1], spec.ads[1], gs.ads) + Math.abs(Math.sin(bobT * 0.5)) * 0.012 * bob - player.vel.y * 0.0025 + sway;
+  let z = lerp(hip[2], spec.ads[2], gs.ads) + gs.vmKick * 0.06;
+  let rx = rot[0] + gs.vmKick * 0.09, rz = rot[2];
   if (gs.reloadT > 0) { const k = Math.sin(Math.PI * (1 - gs.reloadT / gs.reloadDur)); y -= k * 0.16; rx -= k * 0.7; rz = k * 0.4; }
   if (gs.charge > 0) { x += rand(-1, 1) * 0.0025 * gs.charge * gs.charge; y += rand(-1, 1) * 0.0025 * gs.charge * gs.charge; rx += gs.charge * 0.05; }
   if (switchT > 0) { const k = switchT / switchDur; y -= k * 0.3; rx -= k * 0.8; }
   if (w.melee) { const k = Math.sin(vmSlash * Math.PI); x -= k * 0.22; z -= k * 0.16; rx -= k * 0.9; rz += k * 0.9; }
   const g = guns[gs.cur];
   g.position.set(x, y, z);
-  g.rotation.set(rx, 0, rz);
+  g.rotation.set(rx, rot[1], rz);
   const u = g.userData;
   if (u.mag) { // the magazine drops out, a fresh one goes in; the launcher shows its rocket only when loaded
     const k = gs.reloadT > 0 ? 1 - gs.reloadT / gs.reloadDur : -1;
