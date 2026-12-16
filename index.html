@@ -282,6 +282,7 @@
   .rows .seg { margin: 0; }
   @media (max-width: 620px) { .rows { grid-template-columns: 1fr; gap: 4px; } .rows .seg { margin-bottom: 8px; flex-wrap: wrap; } }
   .seg.two button { text-align: left; padding: 6px 12px 7px; }
+  .seg.maps { flex-wrap: wrap; } .seg.maps button { flex: 1 1 30%; } #kind button { text-align: left; padding: 6px 12px 7px; }
   .seg button b, .seg button small { display: block; pointer-events: none; }
   .seg button small { font-size: 12px; font-weight: 500; letter-spacing: .02em; text-transform: none; opacity: .75; }
   #lobby > .card, #lobby > .modes, #session > .card + .card { margin-top: 12px; } #lobby > .card:first-child { margin-top: 0; }
@@ -525,7 +526,7 @@
           <p class="lbl phelp">Gilt für Solo und deinen eigenen Raum.</p>
           <div class="rows">
             <span class="lbl">Modus</span><div class="seg" id="mode"><button data-m="ffa">Jeder gegen jeden</button><button data-m="tdm">Team-Deathmatch</button><button data-m="conq">Eroberung</button><button data-m="ops">Einsatz</button></div>
-            <span class="lbl">Karte</span><div class="seg two" id="kind"><button data-k="city"><b>Stadt</b><small>Gassen und Häuser</small></button><button data-k="land"><b>Gelände</b><small>Hügel, Panzer, Flugzeuge</small></button></div>
+            <span class="lbl">Karte</span><div class="seg maps" id="kind"></div>
             <span class="lbl">Regeln</span><div class="seg two" id="rules"><button data-v="0"><b>Arcade</b><small>alle Waffen, Heilung, Loot</small></button><button data-v="1"><b>Taktik</b><small>Ausrüstung wählen, Wunden verbinden</small></button></div>
             <span class="lbl">Bots</span><div class="seg" id="diff"><button data-d="0">Aus</button><button data-d="0.6">Leicht</button><button data-d="1">Normal</button><button data-d="1.45">Schwer</button></div>
           </div>
@@ -553,7 +554,7 @@
           <span class="lbl cardhead">Runde – Änderungen gelten für alle im Raum</span>
           <div class="rows">
             <span class="lbl" title="Im laufenden Spiel startet ein Wechsel neu">Modus</span><div class="seg" id="smode"><button data-m="ffa">Jeder gegen jeden</button><button data-m="tdm">Team-Deathmatch</button><button data-m="conq">Eroberung</button><button data-m="ops">Einsatz</button></div>
-            <span class="lbl" title="Abstimmung über die Karte der nächsten Runde">Nächste Karte</span><div class="seg" id="skind"><button data-k="city">Stadt</button><button data-k="land">Gelände</button></div>
+            <span class="lbl" title="Abstimmung über die Karte der nächsten Runde">Nächste Karte</span><div class="seg maps" id="skind"></div>
             <span class="lbl" title="„Einsatz“ spielt immer taktisch">Regeln</span><div class="seg" id="srules"><button data-v="0">Arcade</button><button data-v="1">Taktik</button></div>
             <span class="lbl">Bots</span><div class="seg" id="sdiff"><button data-d="0">Aus</button><button data-d="0.6">Leicht</button><button data-d="1">Normal</button><button data-d="1.45">Schwer</button></div>
           </div>
@@ -565,8 +566,9 @@
     <div class="tab hidden" data-tab="story">
       <div class="card">
         <div class="plevel"><span class="lbl" id="stsum"></span><span id="pbarw"><span id="stbar"></span></span></div>
-        <p class="lbl phelp">Einzelspieler-Kampagne in vier Kapiteln: Die Quadra AG schleift der Stadt die Ecken ab – die Freien Kanten halten dagegen. Jede Mission hat ein eigenes Ziel, begrenzte Leben und Zwischensequenzen.</p>
+        <p class="lbl phelp">Kampagne in vier Kapiteln, allein oder im Koop: Die Quadra AG schleift der Stadt die Ecken ab – die Freien Kanten halten dagegen. Jede Mission hat ein eigenes Ziel, begrenzte Leben und Zwischensequenzen.</p>
         <button id="stgo" class="big">Kampagne starten</button>
+        <button id="stcoop" class="big ghost" style="margin-top:8px" title="Eröffnet einen Raum: Mitspieler treten mit dem Raumcode bei und spielen die Kampagne mit">Zu mehreren spielen · Koop-Raum eröffnen</button>
         <div class="rows" style="margin-top:14px"><span class="lbl">Schwierigkeit</span><div class="seg" id="stdiff"><button data-v="0.75">Leicht</button><button data-v="1">Normal</button><button data-v="1.3">Schwer</button></div></div>
         <div id="stlist"></div>
       </div>

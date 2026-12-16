@@ -8,6 +8,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { figures, loadFigures, makeFigure, makePreview, cleanLook, cosmeticName, COSMETICS } from './figures.js';
 import { CHARS, GRUNT_LOOKS, CHAPTERS, MISSIONS, TYPE_NAME } from './story.js';
+import { FIXED_MAPS, MAP_INFO, MAP_HALF, MAP_CELL } from './maps.js';
 import '@fontsource/vt323/400.css';
 import '@fontsource/barlow-condensed/500.css';
 import '@fontsource/barlow-condensed/600.css';
@@ -115,9 +116,14 @@ scene.add(sun);
 // The grid grows ring by ring around the centre, so the arena can change size without changing what is already there.
 const PITCH = 10, BLOCK = 6.5; // block spacing and block footprint
 const S_MAX = 35, TS = 150; // largest city arena; half size of the outdoor map
-let mapKind = 'city'; // 'city' = blocks and alleys, 'land' = hills, mountains, vehicles
+let mapKind = 'city'; // 'city' = blocks and alleys, 'land' = hills, mountains, vehicles; anything else names a fixed map (see maps.js)
 const land = () => mapKind === 'land';
-const sizes = () => (land() ? [TS] : [15, 25, 35]); // arena half sizes (city: 1, 2 or 3 rings of blocks)
+const fixedMap = () => FIXED_MAPS[mapKind] || null;
+const KINDS = Object.keys(MAP_INFO), kindOk = (k) => (KINDS.includes(k) ? k : 'city'), kindName = (k) => MAP_INFO[kindOk(k)][0];
+let fixedSpawns = [], fixedPts = [];
+$('kind').innerHTML = KINDS.map((k) => `<button data-k="${k}"><b>${MAP_INFO[k][0]}</b><small>${MAP_INFO[k][1]}</small></button>`).join('');
+$('skind').innerHTML = KINDS.map((k) => `<button data-k="${k}">${MAP_INFO[k][0]}</button>`).join('');
+const sizes = () => (land() ? [TS] : fixedMap() ? [MAP_HALF] : [15, 25, 35]); // arena half sizes (city: 1, 2 or 3 rings of blocks)
 let S = 35; // current half size of the arena
 const fits = (o) => o.ext <= S - 5; // ext = 10 * ring of the element
 // ---- terrain (outdoor map): a height grid; everything else asks groundH()
@@ -411,7 +417,8 @@ let pads = [], allPads = [], SPAWNS = [], lootSpots = [], mapSeed = 0, mapName =
 // ---------------------------------------------------------------- navigation grid (for bots)
 let N = S * 2;
 const NAV_CELLS = 4 * TS * TS;
-const blocked = new Uint8Array(NAV_CELLS);
+const blocked = new Uint8Array(NAV_CELLS), roomy = new Uint8Array(NAV_CELLS), steep = new Uint8Array(NAV_CELLS), queue = new Int32Array(NAV_CELLS);
+const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 const cellOf = (v) => clamp(Math.floor(v + S), 0, N - 1);
 const cellCenter = (c) => c - S + 0.5;
 function buildNav() {
@@ -429,6 +436,20 @@ function buildNav() {
     }
   }
   if (land()) for (let cz = 0; cz < N; cz++) for (let cx = 0; cx < N; cx++) if (slopeAt(cellCenter(cx), cellCenter(cz)) > 1.05) blocked[cz * N + cx] = 1; // cliffs
+  // how far is the next obstacle? Routes keep their distance from walls instead of scraping along them
+  let qt = 0;
+  for (let c = 0; c < N * N; c++) { const cx = c % N, cz = (c / N) | 0; if (blocked[c] || cx === 0 || cz === 0 || cx === N - 1 || cz === N - 1) { roomy[c] = blocked[c] ? 0 : 1; queue[qt++] = c; } else roomy[c] = 255; }
+  for (let qh = 0; qh < qt; qh++) {
+    const c = queue[qh], cx = c % N, cz = (c / N) | 0, d = roomy[c] + 1;
+    if (d > 4) continue;
+    for (let k = 0; k < 4; k++) {
+      const nx = cx + DIRS[k][0], nz = cz + DIRS[k][1];
+      if (nx < 0 || nz < 0 || nx >= N || nz >= N) continue;
+      const n = nz * N + nx;
+      if (roomy[n] > d) { roomy[n] = d; queue[qt++] = n; }
+    }
+  }
+  if (land()) for (let c = 0; c < N * N; c++) steep[c] = Math.min(255, slopeAt(cellCenter(c % N), cellCenter((c / N) | 0)) * 120); else steep.fill(0);
 }
 function freeCell(x, z) {
   const cx = cellOf(x), cz = cellOf(z);
@@ -439,8 +460,7 @@ function freeCell(x, z) {
   }
   return -1;
 }
-const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
-const prev = new Int32Array(NAV_CELLS), queue = new Int32Array(NAV_CELLS);
+const prev = new Int32Array(NAV_CELLS);
 // breadth-first search from cell s; stops early at cell g (pass -1 to flood everything). Returns the number of cells reached.
 function flood(s, g) {
   prev.fill(-1);
@@ -461,15 +481,77 @@ function flood(s, g) {
   }
   return qt;
 }
+// ---- routes: A* over the grid. Squares next to a wall cost more, so a route runs down the middle of an alley and takes corners wide;
+// afterwards every stretch that can be walked in a straight line is straightened.
+const WALL_COST = [9, 2.2, 0.7, 0.15, 0, 0];
+const gCost = new Float32Array(NAV_CELLS), came = new Int32Array(NAV_CELLS), stamp = new Uint32Array(NAV_CELLS), heap = [], heapF = [];
+let stampNo = 0;
+function heapPush(c, f) {
+  let i = heap.length;
+  heap.push(c); heapF.push(f);
+  while (i > 0) { const p = (i - 1) >> 1; if (heapF[p] <= f) break; heap[i] = heap[p]; heapF[i] = heapF[p]; i = p; }
+  heap[i] = c; heapF[i] = f;
+}
+function heapPop() {
+  const top = heap[0], c = heap.pop(), f = heapF.pop(), n = heap.length;
+  if (n) {
+    let i = 0;
+    for (;;) { let k = i * 2 + 1; if (k >= n) break; if (k + 1 < n && heapF[k + 1] < heapF[k]) k++; if (heapF[k] >= f) break; heap[i] = heap[k]; heapF[i] = heapF[k]; i = k; }
+    heap[i] = c; heapF[i] = f;
+  }
+  return top;
+}
+const freeAt = (x, z) => { const cx = Math.floor(x + S), cz = Math.floor(z + S); return cx >= 0 && cz >= 0 && cx < N && cz < N && !blocked[cz * N + cx]; };
+// can a fighter walk from a to b in a straight line? (the line and a shoulder's width on both sides stay on free squares)
+function walkable(ax, az, bx, bz) {
+  const dx = bx - ax, dz = bz - az, len = Math.hypot(dx, dz);
+  if (len < 0.01) return true;
+  const ux = dx / len, uz = dz / len, px = -uz * 0.38, pz = ux * 0.38;
+  for (let t = 0; t <= len; t += 0.45) {
+    const x = ax + ux * t, z = az + uz * t;
+    if (!freeAt(x, z) || !freeAt(x + px, z + pz) || !freeAt(x - px, z - pz)) return false;
+  }
+  return freeAt(bx, bz);
+}
 function findPath(from, to) {
   const s = freeCell(from.x, from.z), g = freeCell(to.x, to.z);
   if (s < 0 || g < 0) return null;
   if (s === g) return [];
-  flood(s, g);
-  if (prev[g] < 0) return null;
+  const gx = g % N, gz = (g / N) | 0, no = ++stampNo;
+  heap.length = heapF.length = 0;
+  gCost[s] = 0; came[s] = s; stamp[s] = no;
+  heapPush(s, 0);
+  let found = false;
+  while (heap.length) {
+    const c = heapPop();
+    if (c === g) { found = true; break; }
+    const cx = c % N, cz = (c / N) | 0, base = gCost[c];
+    for (let k = 0; k < 8; k++) {
+      const dx = DIRS[k][0], dz = DIRS[k][1], nx = cx + dx, nz = cz + dz;
+      if (nx < 0 || nz < 0 || nx >= N || nz >= N) continue;
+      const n = nz * N + nx;
+      if (blocked[n]) continue;
+      if (k > 3 && (blocked[cz * N + nx] || blocked[nz * N + cx])) continue; // no cutting corners
+      const cost = base + (k > 3 ? 1.4142 : 1) * (1 + WALL_COST[Math.min(roomy[n], 5)] + steep[n] * 0.03);
+      if (stamp[n] === no && gCost[n] <= cost) continue;
+      stamp[n] = no; gCost[n] = cost; came[n] = c;
+      const hx = Math.abs(nx - gx), hz = Math.abs(nz - gz);
+      heapPush(n, cost + Math.max(hx, hz) + 0.4142 * Math.min(hx, hz));
+    }
+  }
+  if (!found) return null;
+  const raw = [];
+  for (let c = g; c !== s; c = came[c]) raw.push({ x: cellCenter(c % N), z: cellCenter((c / N) | 0) });
+  raw.push({ x: from.x, z: from.z });
+  raw.reverse();
   const path = [];
-  for (let c = g; c !== s; c = prev[c]) path.push({ x: cellCenter(c % N), z: cellCenter((c / N) | 0) });
-  return path.reverse();
+  for (let i = 0; i < raw.length - 1;) { // straighten: from each point go straight for the farthest point that can be reached directly
+    let j = Math.min(raw.length - 1, i + 28);
+    while (j > i + 1 && !walkable(raw[i].x, raw[i].z, raw[j].x, raw[j].z)) j--;
+    path.push(raw[j]);
+    i = j;
+  }
+  return path;
 }
 
 // ---------------------------------------------------------------- map generator
@@ -490,8 +572,9 @@ function generate(seed) {
   const padDefs = [];
   const WARM = [1.7, 1.12, 0.5], COOL = [0.6, 1.25, 1.6];
   const glow = (parent, x, y, z, w, h, d, c, pool = null) => glowDefs.push({ parent, x, y, z, w, h, d, c, pool });
-  applyTheme(THEMES[RI(0, THEMES.length - 1)]);
-  mapName = NAME_A[RI(0, NAME_A.length - 1)] + NAME_B[RI(0, NAME_B.length - 1)];
+  const fixed = fixedMap();
+  applyTheme(fixed ? (typeof fixed.theme === 'number' ? THEMES[fixed.theme] : fixed.theme) : THEMES[RI(0, THEMES.length - 1)]);
+  mapName = fixed ? fixed.name : NAME_A[RI(0, NAME_A.length - 1)] + NAME_B[RI(0, NAME_B.length - 1)];
   for (let k = 0; k < 4; k++) boxes[addBox(0, 0, 1, 1, 8, 0, COL.wall, 0, null, 'concrete')].hide = land(); // outer walls, positioned by setSize
   const MR = land() ? 1 : 3; // rings of blocks: the outdoor map only has a small village in the middle
   floor.visible = !land(); terrainMesh.visible = land();
@@ -559,6 +642,56 @@ function generate(seed) {
   }
   const crates = (x, z) => { addBox(x, z, 1.5, 1.5, 1.5, 0, COL.sand, 120, null, 'wood'); if (coin(0.6)) addBox(x + 1.2, z + 0.2, 0.9, 0.9, 0.9, 0, COL.sand, 60, null, 'wood'); };
 
+  // ---- a fixed map: every letter of the drawing becomes what it stands for
+  const drawn = () => {
+    const rows = fixed.rows, GN = rows.length, C = MAP_CELL, at = (c) => (c - (GN - 1) / 2) * C;
+    const cell = (x, z) => (rows[z] && rows[z][x]) || ' '; // outside the drawing there is nothing
+    const hash = (x, z) => (Math.imul(x + 7, 73856093) ^ Math.imul(z + 3, 19349663)) >>> 0;
+    const open = (x, z) => !'#w'.includes(cell(x, z));
+    const used = rows.map(() => new Uint8Array(GN));
+    const rects = (ch, cap, fn) => { // neighbouring squares of one kind become one block
+      for (let z = 0; z < GN; z++) for (let x = 0; x < GN; x++) {
+        if (cell(x, z) !== ch || used[z][x]) continue;
+        let w = 1, d = 1;
+        while (w < cap && cell(x + w, z) === ch && !used[z][x + w]) w++;
+        grow: while (d < cap) { for (let k = 0; k < w; k++) if (cell(x + k, z + d) !== ch || used[z + d][x + k]) break grow; d++; }
+        for (let j = 0; j < d; j++) for (let k = 0; k < w; k++) used[z + j][x + k] = 1;
+        fn(at(x) + (w - 1) * C / 2, at(z) + (d - 1) * C / 2, w * C, d * C, hash(x, z), x, z, w, d);
+      }
+    };
+    const WALLS = [COL.slate, COL.sand, COL.coral, COL.dark, COL.slate, COL.plum];
+    rects('#', 7, (cx, cz, w, d, h, x0, z0, nw, nd) => {
+      const tall = 4.2 + (h % 4) * 0.9, b = addBox(cx, cz, w, d, tall, 0, WALLS[h % WALLS.length], 0, null, fixed.surf);
+      for (let k = 0; k < nw; k++) for (const [dz, side] of [[-1, -1], [nd, 1]]) { // a lit window here and there, where the wall faces a street
+        const hh = hash(x0 + k, z0 + dz * 31 + 11);
+        if (hh % 5 === 0 && open(x0 + k, z0 + dz)) glow(b, at(x0 + k), 2.9, cz + side * (d / 2 + 0.02), 0.8, 0.95, 0.06, hh % 3 ? WARM : COOL);
+      }
+      for (let k = 0; k < nd; k++) for (const [dx, side] of [[-1, -1], [nw, 1]]) {
+        const hh = hash(x0 + dx * 17 + 5, z0 + k);
+        if (hh % 5 === 0 && open(x0 + dx, z0 + k)) glow(b, cx + side * (w / 2 + 0.02), 2.9, at(z0 + k), 0.06, 0.95, 0.8, hh % 3 ? WARM : COOL);
+      }
+    });
+    rects('n', 9, (cx, cz, w, d) => addBox(cx, cz, w, d, 0.5, 3.2, COL.dark, 0, null, 'concrete')); // a roof overhead
+    rects('d', 4, (cx, cz, w, d) => addBox(cx, cz, w, d, 1.8, 2.45, COL.dark, 0, null, fixed.surf)); // lintel
+    rects('w', 4, (cx, cz, w, d) => { addBox(cx, cz, w, d, 1.05, 0, COL.dark, 0, null, fixed.surf); addBox(cx, cz, w, d, 2.1, 2.1, COL.dark, 0, null, fixed.surf); });
+    rects('K', 3, (cx, cz, w, d, h) => addBox(cx, cz, w - 0.12, d - 0.12, 2.6, 0, h % 2 ? COL.coral : COL.teal, 700, null, 'metal'));
+    rects('s', 5, (cx, cz, w, d) => addBox(cx, cz, w, d, 1.2, 0, COL.dark, 0, null, 'concrete'));
+    rects('b', 6, (cx, cz, w, d) => addBox(cx, cz, w, d, 1.1, 0, COL.coral, 0, null, 'concrete'));
+    for (let z = 0; z < GN; z++) for (let x = 0; x < GN; x++) {
+      const ch = cell(x, z), px = at(x), pz = at(z), h = hash(x, z), ox = (h % 5 - 2) * 0.1, oz = ((h >> 3) % 5 - 2) * 0.1;
+      if (ch === 'c') addBox(px + ox, pz + oz, 1.3, 1.3, 1.3, 0, COL.sand, 120, null, 'wood');
+      else if (ch === 'C') { const low = addBox(px + ox, pz + oz, 1.6, 1.6, 1.4, 0, COL.sand, 160, null, 'wood'); addBox(px + ox + 0.1, pz + oz - 0.1, 1.2, 1.2, 1.2, 1.4, COL.sand, 110, { of: [low], min: 1 }, 'wood'); }
+      else if (ch === 'p') addBox(px, pz, 1, 1, 4.8, 0, COL.plum, 0, null, 'concrete');
+      else if (ch === '*') { const post = addBox(px, pz, 0.22, 0.22, 3.2, 0, COL.dark, 160, null, 'metal'); glow(post, px, 3.3, pz, 0.42, 0.36, 0.42, WARM, [px, pz]); }
+      else if (ch === 'T' || ch === 't') fixedSpawns.push({ x: px, z: pz, team: ch === 'T' ? 0 : 1 });
+      else if (ch === 'x') fixedSpawns.push({ x: px, z: pz, ffa: true });
+      else if (ch === 'l' || ch === 'L') loot(px, pz, 0, ch === 'L');
+      else if ('123'.includes(ch)) fixedPts['123'.indexOf(ch)] = [px, pz];
+    }
+  };
+  fixedSpawns = []; fixedPts = [];
+  city: {
+  if (fixed) { drawn(); break city; }
   // ---- the centre block (symmetric by itself) holds the best loot
   if (coin()) { // open plaza: four pillars around a pedestal
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) addBox(sx * 2.55, sz * 2.55, 1.2, 1.2, 4.6, 0, COL.plum, 400);
@@ -713,6 +846,7 @@ function generate(seed) {
       made++;
     }
   }
+  }
   buildInstances();
   buildGlows();
   allPads = padDefs.map(([x, z, ext]) => {
@@ -740,9 +874,11 @@ function setSize(size) {
   buildNav();
   let freeCount = 0;
   for (let c = 0; c < N * N; c++) if (!blocked[c]) freeCount++;
-  const reached = flood(land() ? freeCell(0, 26) : freeCell(0, S - 0.5), -1);
+  const reached = flood(land() ? freeCell(0, 26) : fixedMap() ? freeCell(fixedSpawns[0].x, fixedSpawns[0].z) : freeCell(0, S - 0.5), -1);
   const ok = (x, z) => prev[cellOf(z) * N + cellOf(x)] >= 0;
-  if (reached < freeCount * (land() ? 0.5 : 0.97) || pads.some((p) => !ok(p.x, p.z)) || lootSpots.some((l) => fits(l) && l.y === 0 && !l.hidden && !ok(l.x, l.z))) return false;
+  // a few walled-in corners do no harm (nobody spawns there); everything that matters must be reachable
+  const good = (land() ? reached >= freeCount * 0.5 : freeCount - reached <= Math.max(freeCount * 0.03, 40)) && !pads.some((p) => !ok(p.x, p.z)) && !lootSpots.some((l) => fits(l) && l.y === 0 && !l.hidden && !ok(l.x, l.z));
+  if (fixedMap()) { SPAWNS = fixedSpawns.filter((p) => ok(p.x, p.z)); return good && SPAWNS.length >= 8; } // drawn into the map
   // spawn points: reachable cells, spread as far apart as possible
   const open = [];
   for (let c = 0; c < N * N; c++) {
@@ -756,7 +892,7 @@ function setSize(size) {
       const c = freeCell(x * sgn, z * sgn);
       if (c >= 0 && prev[c] >= 0) SPAWNS.push({ x: cellCenter(c % N), z: cellCenter((c / N) | 0) });
     }
-    return SPAWNS.length >= 8;
+    return good && SPAWNS.length >= 8;
   }
   SPAWNS = [open[0]];
   while (SPAWNS.length < 12) {
@@ -768,12 +904,12 @@ function setSize(size) {
     }
     SPAWNS.push(best);
   }
-  return true;
+  return good; // the spawn points are right for this size even if the map is turned down
 }
 let mapAttempts = 0;
 function buildMap(seed, size = S) {
   seed >>>= 0;
-  for (mapAttempts = 1; mapAttempts <= 40 && !generate((seed + mapAttempts * 7919) >>> 0); mapAttempts++);
+  for (mapAttempts = 1; mapAttempts <= 120 && !generate((seed + mapAttempts * 7919) >>> 0); mapAttempts++);
   setSize(size);
   mapSeed = seed;
   onMapBuilt();
@@ -1212,6 +1348,7 @@ function refreshLooks() {
 }
 function assignTeams() { // authority only: people keep their side, newcomers and bots even the teams out
   if (story.on) return storyTeams();
+  if (coop.on) { for (const f of fighters) { f.team = 0; f.teamSet = true; } return refreshLooks(); }
   if (!tdm()) return;
   const size = [0, 0];
   for (const f of fighters) if (f.active && f.kind !== 'bot' && f.teamSet) size[f.team]++;
@@ -1233,7 +1370,7 @@ const teamScore = (t) => fighters.reduce((sum, f) => sum + (f.active && f.team =
 // ---------------------------------------------------------------- session state
 // mode: 'solo' | 'host' (simulates bots, owns hp/score/timer) | 'client' (sends own position + hits to the host)
 let now = 0, timeLeft = 300, state = 'menu', mode = 'solo';
-let kindPref = localStorage.getItem('kf-kind') === 'land' ? 'land' : 'city';
+let kindPref = kindOk(localStorage.getItem('kf-kind'));
 let gameMode = 'ffa', modePref = ['tdm', 'conq', 'ops'].includes(localStorage.getItem('kf-mode')) ? localStorage.getItem('kf-mode') : 'ffa'; // 'ffa' = everyone for themselves, 'tdm' = two teams
 let botsOn = true, botLevel = 1; // bots of the running session: 0 = off, otherwise their strength. Anybody in the room may change it.
 const skill = () => botLevel || 1;
@@ -1266,7 +1403,7 @@ function placeAt(f, x, z, yaw) {
     protGone = false;
     $('death').style.display = 'none';
   } else {
-    if (f.kind === 'bot') { f.path = null; f.target = null; f.seeT = 0; f.attacker = null; }
+    if (f.kind === 'bot') { f.path = null; f.goal = null; f.target = null; f.seeT = 0; f.attacker = null; f.huntT = f.fleeT = 0; f.hunting = false; f.seen = null; f.stuckN = 0; }
     f.mesh.group.position.copy(f.pos);
     f.mesh.group.rotation.set(0, yaw, 0);
   }
@@ -1274,6 +1411,7 @@ function placeAt(f, x, z, yaw) {
 function spawn(f) { // authority only
   let best = SPAWNS[0], bestD = -1e9;
   for (const s of SPAWNS) { // as far from enemies as possible; teams prefer their own half of the map
+    if (tdm() ? s.ffa || (s.team !== undefined && s.team !== f.team) : false) continue; // fixed maps: each team has its base
     let d = 60;
     let seen = false;
     for (const o of fighters) {
@@ -1410,7 +1548,7 @@ function onKill(attacker, target, head) {
 }
 function shotFx(m) { // tracer + sound of somebody else's shot
   const f = fighterById(m.id);
-  if (f && !m.q) f.radarT = 2.5; // a silenced shot does not give the shooter away
+  if (f && !m.q) { f.radarT = 2.5; f.shotT = now; } // a silenced shot does not give the shooter away
   _a.fromArray(m.a); _b.fromArray(m.b);
   if (f && f.clown) { confetti(_a); confetti(_b); const sp = spatial(_a.x, _a.z, 80); if (sp.vol > 0.02) honk(); return; }
   const from = f && f !== player && f.alive && !f.inVeh && f.mesh && f.mesh.fig && f.mesh.group.visible && f.mesh.fig.root.visible ? f.mesh.fig.muzzle(_mz) : _a; // out of the barrel, not out of the head
@@ -1780,6 +1918,7 @@ function playerShoot(w) {
     const end = _b.copy(camera.position).addScaledVector(_d, Math.min(best, 220));
     if (net.clown) confetti(end);
     else if (w.scope) addTracer(muzzle, end, 0xbfe8ff, 0.9, 0.035); else if (ck > 0.6) addTracer(muzzle, end, 0xffb070, 0.5, 0.03); else addTracer(muzzle, end); // the long rifle leaves a lingering trail
+    if (p === 0 && !quiet) player.shotT = now; // bots hear it
     if (p === 0 && mode !== 'solo') {
       const m = { t: 'shot', id: player.id, w: cur, q: quiet ? 1 : 0, a: muzzle.toArray().map(r2), b: end.toArray().map(r2) };
       if (mode === 'host') broadcast(m); else sendHost(m);
@@ -2374,7 +2513,8 @@ function flashBang(pos) {
   }
 }
 // ---- weather: particles in a box that follows the camera (rain, snow, drifting embers)
-const WEATHER = { ash: { vel: [0.5, 0.45, 0.25], size: 0.2, color: [2.4, 0.95, 0.3], alpha: 0.85, streak: 0, sway: 0.9, add: true },
+const WEATHER = { dust: { vel: [1.3, -0.15, 0.5], size: 0.16, color: [1, 0.86, 0.62], alpha: 0.4, streak: 0, sway: 1.2, add: false },
+  ash: { vel: [0.5, 0.45, 0.25], size: 0.2, color: [2.4, 0.95, 0.3], alpha: 0.85, streak: 0, sway: 0.9, add: true },
   rain: { vel: [1.6, -27, 0.6], size: 1.0, color: [0.72, 0.82, 1], alpha: 0.42, streak: 1, sway: 0, add: false },
   snow: { vel: [0.7, -1.7, 0.35], size: 0.24, color: [1, 1, 1], alpha: 0.85, streak: 0, sway: 0.7, add: false } };
 const weatherGeo = new THREE.BufferGeometry();
@@ -2650,7 +2790,7 @@ function destroyVehicle(v, attacker) { // authority only
   if (!v.alive) return;
   const d = v.driver, m = { t: 'vdes', id: v.id, p: v.pos.toArray().map(r2) };
   v.driver = null; v.respawnT = 22;
-  if (story.on && v.team === 1) { story.wrecks++; if (story.wrecks < story.m.goal && story.m.type === 'wreck') announce(`Fahrzeug ${story.wrecks} von ${story.m.goal} zerstört`); }
+  if (story.on && v.team === 1) { story.wrecks++; if (story.wrecks < story.goal && story.m.type === 'wreck') { const note = `Fahrzeug ${story.wrecks} von ${story.goal} zerstört`; announce(note); broadcast({ t: 'note', m: note }); } }
   broadcast(m);
   vdesFx(m);
   if (d) { d.inVeh = null; d.protectUntil = 0; damage(d, attacker && !mate(attacker, d) ? attacker : d, 9999, false); } // whoever sat in it goes down with it
@@ -2810,7 +2950,7 @@ const modeScore = (t) => (conqOn() ? Math.floor(conq.score[t]) : gameMode === 'o
 const conqGroup = new THREE.Group();
 scene.add(conqGroup);
 function setupConq() { // (re)place the points for the current map and size; who owns what is kept
-  const where = land() ? [[6, 46], [5, 5], [-6, -46]] : [[5, S - 10], [-5, 5], [-5, -(S - 10)]], r = land() ? 8 : 4.5;
+  const where = land() ? [[6, 46], [5, 5], [-6, -46]] : fixedMap() && fixedPts.length === 3 ? fixedPts : [[5, S - 10], [-5, 5], [-5, -(S - 10)]], r = land() ? 8 : 4.5;
   conqGroup.clear();
   conq.pts = where.map(([x, z], i) => {
     const old = conq.pts[i], y = groundH(x, z);
@@ -2883,20 +3023,21 @@ $('chatin').addEventListener('keyup', (e) => e.stopPropagation());
 // ---------------------------------------------------------------- lobby, teams, map vote
 const LOBBY = !DEBUG || new URLSearchParams(location.search).has('lobby'); // rooms open in a waiting room (tests skip it)
 let lobby = false, wantLockUntil = 0;
-const votes = new Map(), voteCount = [0, 0]; // map vote for the next round: [city, land]
+const votes = new Map(); // map vote for the next round: who wants which map
+let voteCount = {};
+function setVotes(c) { voteCount = {}; if (c && typeof c === 'object') for (const k of KINDS) if (c[k] > 0) voteCount[k] = c[k] | 0; showVotes(); }
 function tallyVotes() {
-  voteCount[0] = voteCount[1] = 0;
-  for (const k of votes.values()) voteCount[k === 'land' ? 1 : 0]++;
-  broadcast({ t: 'votes', c: voteCount });
-  showVotes();
+  const c = {};
+  for (const k of votes.values()) c[k] = (c[k] || 0) + 1;
+  broadcast({ t: 'votes', c });
+  setVotes(c);
 }
-function showVotes() {
-  const b = $('skind').children;
-  b[0].textContent = 'Stadt' + (voteCount[0] ? ` · ${voteCount[0]}` : ''); b[1].textContent = 'Gelände' + (voteCount[1] ? ` · ${voteCount[1]}` : '');
-}
-function castVote(id, k) { if (k === 'city' || k === 'land') { votes.set(id, k); tallyVotes(); } }
+function showVotes() { for (const b of $('skind').children) b.textContent = kindName(b.dataset.k) + (voteCount[b.dataset.k] ? ` · ${voteCount[b.dataset.k]}` : ''); }
+function castVote(id, k) { if (KINDS.includes(k)) { votes.set(id, k); tallyVotes(); } }
 function startRound() { // authority only: the majority decides the map, then everybody spawns
-  if (voteCount[0] !== voteCount[1]) mapKind = voteCount[1] > voteCount[0] ? 'land' : 'city';
+  if (coop.on) return startMission(coop.i);
+  const top = Object.entries(voteCount).sort((a, b) => b[1] - a[1]);
+  if (top.length && (top.length === 1 || top[0][1] > top[1][1])) mapKind = top[0][0];
   votes.clear(); tallyVotes();
   lobby = false;
   showMode();
@@ -2919,7 +3060,7 @@ function switchTeam(f) { // authority only
 function lobbyHtml() {
   const list = fighters.filter((f) => f.active && f.kind !== 'bot');
   const row = (f) => `<tr${f.isPlayer ? ' class="me"' : ''}><td></td><td><i class="dot" style="background:${tdm() ? hex(TEAM_COL[f.team]) : '#fff'}"></i>${esc(f.name)}</td><td colspan="3">${tdm() ? 'Team ' + TEAM_NAME[f.team] : ''}</td></tr>`;
-  return `<table class="score"><tr><th></th><th>Im Raum</th><th colspan="3">${MODE_NAME[gameMode]} · ${mapKind === 'land' ? 'Gelände' : 'Stadt'}</th></tr>${list.map(row).join('')}</table>`;
+  return `<table class="score"><tr><th></th><th>Im Raum</th><th colspan="3">${MODE_NAME[gameMode]} · ${kindName(mapKind)}</th></tr>${list.map(row).join('')}</table>`;
 }
 
 // ---------------------------------------------------------------- tactical rules (the arcade game stays as it is next to them)
@@ -3215,15 +3356,32 @@ function updatePlayer(dt) {
   if (player.onGround && sp > 2 && (player.stepDist += sp * dt) > 2.5) { player.stepDist = 0; sfxStep(0.055); }
   recoilPitch *= Math.exp(-9 * dt);
 }
+const enemiesOf = (b) => fighters.filter((o) => o !== b && o.active && o.alive && !mate(o, b));
+function goTo(b, to, min = 0) { // plan a route; false if there is none
+  const p = findPath(b.pos, to);
+  if (!p || p.length <= min) return false;
+  b.path = p; b.pathIdx = 0; b.goal = { x: to.x, z: to.z };
+  return true;
+}
+// where to next? Bots do not wander about: they go where something is to be had or where the fighting is
 function newGoal(b) {
   for (let i = 0; i < 6; i++) {
-    let near = land() ? SPAWNS[(Math.random() * SPAWNS.length) | 0] : null; // outdoors the bots stay around the bases and the village
-    if (conqOn() && Math.random() < 0.75) { const open = conq.pts.filter((p) => p.own !== b.team); near = (open.length ? open : conq.pts)[(Math.random() * (open.length || conq.pts.length)) | 0]; }
-    const sp = near && near.r ? near.r * 0.6 : 14;
-    const p = findPath(b.pos, near ? { x: near.x + rand(-sp, sp), z: near.z + rand(-sp, sp) } : { x: rand(-S + 2, S - 2), z: rand(-S + 2, S - 2) });
-    if (p && p.length > 3) { b.path = p; b.pathIdx = 0; return; }
+    let near = null, sp = 14;
+    const r = Math.random(), foes = enemiesOf(b);
+    if (conqOn() && r < 0.75) { const open = conq.pts.filter((p) => p.own !== b.team); near = (open.length ? open : conq.pts)[(Math.random() * (open.length || conq.pts.length)) | 0]; sp = near.r * 0.6; }
+    else if (b.story === 'ally' && r < 0.6) { // allies stay close to the people they fight for
+      const humans = fighters.filter((f) => f.kind !== 'bot' && f.active && f.alive);
+      if (humans.length) { near = humans[(Math.random() * humans.length) | 0].pos; sp = 7; }
+    } else if (b.hp < 60 && r < 0.5 && !story.on) { // hurt: fetch a loot box
+      const boxes = loot.filter((l) => l.active && !l.off && l.y < 0.5);
+      if (boxes.length) { near = boxes.reduce((m, l) => (Math.hypot(l.x - b.pos.x, l.z - b.pos.z) < Math.hypot(m.x - b.pos.x, m.z - b.pos.z) ? l : m)); sp = 0.5; }
+    } else if (foes.length && r < (opsOn() || story.on ? 0.85 : 0.6)) { // towards the enemy, roughly: nobody knows exactly where they are
+      near = foes[(Math.random() * foes.length) | 0].pos; sp = land() ? 22 : 11;
+    }
+    if (!near && land()) near = SPAWNS[(Math.random() * SPAWNS.length) | 0]; // outdoors the bots stay around the bases and the village
+    if (goTo(b, near ? { x: near.x + rand(-sp, sp), z: near.z + rand(-sp, sp) } : { x: rand(-S + 2, S - 2), z: rand(-S + 2, S - 2) }, near && sp < 1 ? 0 : 2)) return;
   }
-  b.path = null;
+  b.path = null; b.goal = null;
 }
 function pickTarget(b) {
   let best = null, bestD = 75;
@@ -3252,9 +3410,10 @@ function botShoot(b, t, dist) {
   if (hit) damage(t, b, (head ? 18 : leg ? 7 : 11) * (b.dmgMul || 1), head, head ? 0 : leg ? 2 : 1);
 }
 function botAI(b, dt) {
-  b.thinkT -= dt; b.repathT -= dt; b.fireCd -= dt; b.pauseT -= dt; b.strafeT -= dt;
+  b.thinkT -= dt; b.repathT -= dt; b.fireCd -= dt; b.pauseT -= dt; b.strafeT -= dt; b.huntT = (b.huntT || 0) - dt; b.fleeT = (b.fleeT || 0) - dt;
+  let think = false;
   if (b.blindT > 0) { b.blindT -= dt; b.target = null; b.seeT = 0; } // flashed: sees nothing
-  else if (b.thinkT <= 0) { b.thinkT = 0.25; b.target = pickTarget(b); }
+  else if (b.thinkT <= 0) { b.thinkT = 0.25; b.target = pickTarget(b); think = true; }
   const t = b.target && b.target.alive && b.target.active ? b.target : null;
   let wx = 0, wz = 0, speed = b.speedT > 0 ? 6.8 : 5.4, desiredYaw = b.yaw;
 
@@ -3262,6 +3421,7 @@ function botAI(b, dt) {
     const dx = t.pos.x - b.pos.x, dz = t.pos.z - b.pos.z, dist = Math.hypot(dx, dz) || 1;
     desiredYaw = Math.atan2(-dx, -dz);
     b.seeT += dt;
+    b.seen = { x: t.pos.x, z: t.pos.z }; b.huntT = 7; // remember where the enemy was: that is where to look when they slip away
     let diff = desiredYaw - b.yaw;
     diff = Math.atan2(Math.sin(diff), Math.cos(diff));
     b.rocketCd = (b.rocketCd || 0) - dt;
@@ -3281,34 +3441,64 @@ function botAI(b, dt) {
       b.fireCd = 0.115;
       if (--b.burst <= 0) { b.burst = 3 + ((Math.random() * 4) | 0); b.pauseT = rand(0.45, 1.0); }
     }
-    if (dist < 14) { // strafe in close combat
-      if (b.strafeT <= 0) { b.strafeT = rand(0.6, 1.5); b.strafeDir = Math.random() < 0.5 ? -1 : 1; }
-      wx = (-dz / dist) * b.strafeDir + (dist > 7 ? dx / dist * 0.4 : dist < 4 ? -dx / dist * 0.6 : 0);
-      wz = (dx / dist) * b.strafeDir + (dist > 7 ? dz / dist * 0.4 : dist < 4 ? -dz / dist * 0.6 : 0);
-      speed = 4.4; b.path = null;
-    } else if (b.repathT <= 0) {
-      b.repathT = 1.5;
-      const p = findPath(b.pos, t.pos);
-      if (p) { b.path = p; b.pathIdx = 0; }
+    if (b.hp < 32 && b.fleeT <= 0 && b.story !== 'boss' && !opsOn() && think) { // badly hurt: break off, out of sight, and come back healed
+      let best = null, bestD = 0;
+      for (let k = 0; k < 5; k++) { const sp = SPAWNS[(Math.random() * SPAWNS.length) | 0], d = Math.hypot(sp.x - t.pos.x, sp.z - t.pos.z) - Math.hypot(sp.x - b.pos.x, sp.z - b.pos.z) * 0.5; if (d > bestD) { bestD = d; best = sp; } }
+      if (best && goTo(b, best, 2)) b.fleeT = 5;
     }
-  } else b.seeT = 0;
+    if (b.fleeT > 0) { /* keeps running along its route, shooting over the shoulder */ }
+    else if (dist < 14) { // close combat: circle the enemy, but never into a wall
+      if (b.strafeT <= 0) { b.strafeT = rand(0.6, 1.5); b.strafeDir = Math.random() < 0.5 ? -1 : 1; }
+      let sx = (-dz / dist) * b.strafeDir, sz = (dx / dist) * b.strafeDir;
+      if (!walkable(b.pos.x, b.pos.z, b.pos.x + sx * 1.3, b.pos.z + sz * 1.3)) { b.strafeDir *= -1; sx = -sx; sz = -sz; if (!walkable(b.pos.x, b.pos.z, b.pos.x + sx * 1.3, b.pos.z + sz * 1.3)) sx = sz = 0; }
+      const adv = dist > 7 ? 0.4 : dist < 4 ? -0.6 : 0, ok = adv === 0 || walkable(b.pos.x, b.pos.z, b.pos.x + dx / dist * Math.sign(adv) * 1.2, b.pos.z + dz / dist * Math.sign(adv) * 1.2);
+      wx = sx + (ok ? dx / dist * adv : 0); wz = sz + (ok ? dz / dist * adv : 0);
+      speed = 4.4; b.path = null; b.goal = null;
+      if (wx === 0 && wz === 0) { wx = 1e-6; } // boxed in: stand and fight
+    } else if (b.repathT <= 0) { b.repathT = 1.2; goTo(b, t.pos); }
+  } else {
+    b.seeT = 0;
+    if (think) {
+      const a = b.attacker && b.attacker.alive && now - b.attackerT < 2.5 ? b.attacker : null; // shot from somewhere unseen: go and look
+      let heard = null, hd = 38; // gunfire nearby gives its position away
+      if (!a) for (const o of fighters) { if (o === b || !o.alive || !o.active || mate(o, b) || now - (o.shotT ?? -99) > 1.2) continue; const d = Math.hypot(o.pos.x - b.pos.x, o.pos.z - b.pos.z); if (d < hd) { hd = d; heard = o; } }
+      const src = a || heard;
+      if (src && b.fleeT <= 0 && (b.huntT <= 5 || !b.path)) { b.seen = { x: src.pos.x, z: src.pos.z }; b.huntT = 7; b.hunting = false; }
+      if (b.huntT > 0 && b.seen && !b.hunting && b.fleeT <= 0) { b.hunting = goTo(b, b.seen); if (!b.hunting) b.huntT = 0; }
+    }
+    if (b.huntT <= 0) b.hunting = false;
+  }
+  if (t) b.hunting = false;
 
   if (wx === 0 && wz === 0) {
-    if (!b.path || b.pathIdx >= b.path.length) newGoal(b);
+    if (!b.path || b.pathIdx >= b.path.length) { b.hunting = false; b.huntT = Math.min(b.huntT, 0); newGoal(b); }
     if (b.path && b.pathIdx < b.path.length) {
       let n = b.path[b.pathIdx];
-      if (Math.hypot(n.x - b.pos.x, n.z - b.pos.z) < 0.6 && ++b.pathIdx < b.path.length) n = b.path[b.pathIdx];
+      const last = b.pathIdx === b.path.length - 1;
+      if (Math.hypot(n.x - b.pos.x, n.z - b.pos.z) < (last ? 0.5 : 0.75)) { if (++b.pathIdx < b.path.length) n = b.path[b.pathIdx]; }
+      else if (think && !last && walkable(b.pos.x, b.pos.z, b.path[b.pathIdx + 1].x, b.path[b.pathIdx + 1].z)) n = b.path[++b.pathIdx]; // the corner after next is already in reach
       wx = n.x - b.pos.x; wz = n.z - b.pos.z;
       if (!t) desiredYaw = Math.atan2(-wx, -wz);
     }
   }
-  const len = Math.hypot(wx, wz);
-  if (len > 0) { wx /= len; wz /= len; }
+  let len = Math.hypot(wx, wz);
+  if (len > 1e-3) { wx /= len; wz /= len; } else { wx = wz = len = 0; }
+  if (len > 0) for (const o of fighters) { // do not walk into each other
+    if (o === b || !o.alive || !o.active) continue;
+    const ox = b.pos.x - o.pos.x, oz = b.pos.z - o.pos.z, d = Math.hypot(ox, oz);
+    if (d < 1.1 && d > 0.01 && Math.abs(o.pos.y - b.pos.y) < 1.5) { wx += ox / d * (1.1 - d) * 1.6; wz += oz / d * (1.1 - d) * 1.6; }
+  }
 
   const sp = Math.hypot(b.vel.x, b.vel.z);
   b.stuckT = len > 0 && sp < 0.6 ? b.stuckT + dt : 0;
+  if (sp > 2.5) b.stuckN = 0;
   let jump = false;
-  if (b.stuckT > 0.7) { b.stuckT = 0; jump = true; b.path = null; b.strafeDir *= -1; }
+  if (b.stuckT > 0.45) { // something is in the way: hop first, then find another way round, then give the place up
+    b.stuckT = 0; jump = true; b.strafeDir *= -1;
+    b.stuckN = (b.stuckN || 0) + 1;
+    if (b.stuckN >= 4 || !b.goal) { b.path = null; b.goal = null; b.stuckN = 0; b.hunting = false; b.huntT = 0; }
+    else if (b.stuckN >= 2 && !goTo(b, b.goal)) { b.path = null; b.goal = null; }
+  }
 
   let diff = desiredYaw - b.yaw;
   diff = Math.atan2(Math.sin(diff), Math.cos(diff));
@@ -3537,7 +3727,7 @@ function updateHud(dt) {
 const setStatus = (t) => { $('status').textContent = t || ''; };
 const myName = () => { const n = cleanName($('name').value); localStorage.setItem('kf-name', n); return n; };
 const humanCount = () => fighters.filter((f) => f.kind !== 'bot').length;
-const wantBots = () => (story.on ? story.m.allies.length + story.m.foes : !botsOn ? 0 : mode === 'solo' ? bots.length : Math.max(0, MAX_FIGHTERS - humanCount()));
+const wantBots = () => (story.on ? story.nAllies + story.nFoes : !botsOn ? 0 : mode === 'solo' ? bots.length : Math.max(0, MAX_FIGHTERS - humanCount()));
 const sizeFor = () => { const n = humanCount() + wantBots(); const z = sizes(); return z.length === 1 ? z[0] : z[n <= 2 ? 0 : n <= 5 ? 1 : 2]; }; // one, two or three rings of blocks
 // the arena follows the head count while the round keeps running: the walls move, the layout inside stays
 function resizeArena(size) {
@@ -3557,7 +3747,7 @@ function resizeArena(size) {
   }
 }
 function maybeResize() {
-  if (!authority() || state === 'menu' || sizeFor() === S) return;
+  if (!authority() || state === 'menu' || story.on || coop.on || sizeFor() === S) return; // a mission keeps the size it was made for
   resizeArena(sizeFor());
   broadcast({ t: 'size', s: S });
 }
@@ -3587,12 +3777,12 @@ function previewMap() { // main menu: show the kind of map that is selected behi
   for (const b of bots) if (b.active) { spawn(b); animate(b, 0); }
 }
 function setKind(k, who) { // authority only
-  if ((k !== 'city' && k !== 'land') || k === mapKind) return;
+  if (!KINDS.includes(k) || k === mapKind) return;
   mapKind = k;
   showMode();
   resetMatch();
   if (state === 'ended') setState('paused');
-  announce(`${who}: Karte ${k === 'land' ? 'Gelände' : 'Stadt'}`);
+  announce(`${who}: Karte ${kindName(k)}`);
 }
 function showMode() {
   for (const b of $('skind').children) b.classList.toggle('on', b.dataset.k === mapKind);
@@ -3635,7 +3825,7 @@ function setState(s) {
   const playing = s === 'playing', mp = mode !== 'solo';
   $('menu').classList.toggle('hidden', playing || s === 'cut');
   $('cut').classList.toggle('hidden', s !== 'cut');
-  $('menu').classList.toggle('story', story.on);
+  $('menu').classList.toggle('story', story.on || coop.on);
   $('hud').classList.toggle('hidden', !playing);
   $('menu').classList.toggle('ended', s === 'ended');
   $('lobby').classList.toggle('hidden', s !== 'menu');
@@ -3659,9 +3849,16 @@ function setState(s) {
   }
   $('chat').classList.toggle('hidden', mode === 'solo' || s === 'menu');
   $('chatin').classList.toggle('hidden', playing);
-  $('teambtn').classList.toggle('hidden', !tdm() || story.on);
+  $('teambtn').classList.toggle('hidden', !tdm() || story.on || coop.on);
   if (s === 'ended' && story.on) storyResult();
-  else if (s === 'ended' && lobby) { // waiting room before the first round
+  else if (s === 'ended' && lobby && coop.on) { // waiting room of a story room
+    const list = fighters.filter((f) => f.active && f.kind !== 'bot'), m = MISSIONS[coop.i];
+    $('mtitle').textContent = 'KOOP-LOBBY';
+    $('msub').textContent = `Mission ${coop.i + 1} · ${m.title} · ${list.length} im Raum`;
+    $('menuboard').innerHTML = `<table class="score"><tr><th></th><th>Freie Kanten</th><th colspan="3">Raum ${esc(net.code)}</th></tr>${list.map((f) => `<tr${f.isPlayer ? ' class="me"' : ''}><td></td><td><i class="dot" style="background:${hex(TEAM_COL[0])}"></i>${esc(f.name)}</td><td colspan="3">${f.id === net.hostId ? 'leitet den Einsatz' : ''}</td></tr>`).join('')}</table>`
+      + `<p class="note">Gib den Raumcode weiter – Mitspieler treten unter „Spielen“ bei. Die Leben gehören allen gemeinsam, und mit jedem Mitspieler schickt Quadra mehr Leute. ${esc(m.brief)}</p>`;
+    $('play').textContent = 'Mission starten';
+  } else if (s === 'ended' && lobby) { // waiting room before the first round
     $('mtitle').textContent = 'LOBBY';
     $('msub').textContent = `${fighters.filter((f) => f.active && f.kind !== 'bot').length} im Raum · jeder kann starten`;
     $('menuboard').innerHTML = lobbyHtml();
@@ -3702,7 +3899,7 @@ function endMatch() {
 }
 
 // ---------------------------------------------------------------- multiplayer (relay server; one browser is the authority, the "host")
-const snapshot = () => ({ t: 'snap', time: r2(timeLeft), tm: tdm() ? 1 : 0, run: running() ? 1 : 0, o: opsOn() ? [ops.wins[0], ops.wins[1]] : undefined, c: conqOn() ? [Math.floor(conq.score[0]), Math.floor(conq.score[1]), ...conq.pts.flatMap((p) => [p.own, r2(p.prog)])] : undefined, v: vehicles.map((v) => [v.id, ...vehState(v), Math.ceil(v.hp), v.alive ? 1 : 0, v.driver ? v.driver.id : '', v.air ? 1 : 0]), l: loot.map((b) => (b.active ? 1 : 0)).join(''),
+const snapshot = () => ({ t: 'snap', time: r2(timeLeft), tm: tdm() ? 1 : 0, run: running() ? 1 : 0, o: opsOn() ? [ops.wins[0], ops.wins[1]] : undefined, c: conqOn() ? [Math.floor(conq.score[0]), Math.floor(conq.score[1]), ...conq.pts.flatMap((p) => [p.own, r2(p.prog)])] : undefined, v: vehicles.map((v) => [v.id, ...vehState(v), Math.ceil(v.hp), v.alive ? 1 : 0, v.driver ? v.driver.id : '', v.air ? 1 : 0]), l: loot.map((b) => (b.active ? 1 : 0)).join(''), st: story.on ? storyState() : undefined,
   f: fighters.filter((f) => f.active).map((f) => [f.id, r2(f.pos.x), r2(f.pos.y), r2(f.pos.z), r2(f.yaw), Math.ceil(f.hp), f.alive ? 1 : 0, f.kills, f.deaths, f.score, f.prot ? 1 : 0, f.team, f.crouch ? 1 : 0, f.item ?? -1, (f.bleed ? 1 : 0) | (f.legHit ? 2 : 0), f.spawnSeq, r2(f === player ? pitch : f.pitch || 0)]) });
 const sendRoster = () => { broadcast({ t: 'roster', players: fighters.filter((f) => f.kind !== 'bot').map((f) => [f.id, f.name, f.team, f.cos || [0, -1, -1]]) }); if (state === 'ended') setState('ended'); };
 const PROJ_KINDS = ['k', 'g', 's', 'f', 't', 'b', 'r'];
@@ -3760,7 +3957,7 @@ function hostOnData(from, m) {
     if (f) return;
     const nf = addRemote(from, cleanName(m.name));
     nf.cos = cleanLook(m.l);
-    sendTo(from, { t: 'welcome', lobby, votes: voteCount, ended: state === 'ended', seed: mapSeed, size: S, bots: botLevel, mode: gameMode, kind: mapKind, tac: tactical, dead: boxes.map((b, i) => (b.dead ? i : -1)).filter((i) => i >= 0) });
+    sendTo(from, { t: 'welcome', lobby, votes: voteCount, ended: state === 'ended', seed: mapSeed, size: S, bots: botLevel, mode: gameMode, kind: mapKind, tac: tactical, coop: coop.on ? coop.i : undefined, st: story.on ? { i: story.i, o: storyOpts() } : undefined, dead: boxes.map((b, i) => (b.dead ? i : -1)).filter((i) => i >= 0) });
     updateBotCount();
     assignTeams();
     sendRoster(); // after the teams are settled, so the waiting room shows them right
@@ -3790,14 +3987,15 @@ function hostOnData(from, m) {
     const s = { t: 'proj', k: m.k, id: f.id, p: m.p, v: m.v };
     projFx(s);
     broadcast(s, f.id);
-  } else if (m.t === 'bots') setBots(+m.d, f.name);
+  } else if (['bots', 'mode', 'vote', 'rules', 'team'].includes(m.t) && (story.on || coop.on)) { /* a mission has its own rules */ }
+  else if (m.t === 'bots') setBots(+m.d, f.name);
   else if (m.t === 'mode') setMode(m.m, f.name);
   else if (m.t === 'vote') castVote(f.id, m.k);
   else if (m.t === 'rules') setRules(!!m.on, f.name);
   else if (m.t === 'kit') { f.item = clamp(m.i | 0, -1, 4); f.tough = !!m.g; }
   else if (m.t === 'band') { f.bleed = f.legHit = false; }
   else if (m.t === 'look') { f.cos = cleanLook(m.l); refreshLooks(); sendRoster(); }
-  else if (m.t === 'start') { if (state === 'ended') startRound(); }
+  else if (m.t === 'start') { if (state === 'ended') { if (story.on) storyContinue(); else startRound(); } }
   else if (m.t === 'team') switchTeam(f);
   else if (m.t === 'chat' && typeof m.m === 'string' && performance.now() > (f.chatT || 0)) { f.chatT = performance.now() + 400; const c = { t: 'chat', id: f.id, name: f.name, m: m.m.replace(/[\u0000-\u001f]/g, ' ').slice(0, 120) }; broadcast(c); chatShow(c); }
   else if (m.t === 'enter') {
@@ -3827,13 +4025,15 @@ function clientOnData(m) {
     if (mode !== 'solo') return;
     clearInterval(net.joinTimer);
     mode = 'client';
-    mapKind = m.kind === 'land' ? 'land' : 'city';
+    mapKind = kindOk(m.kind);
     if (Number.isFinite(m.seed)) buildMap(m.seed, m.size);
     if (Array.isArray(m.dead)) for (const i of m.dead) destroyBox(i, true);
     if (Number.isFinite(m.bots)) { botLevel = m.bots; showBots(); }
     gameMode = MODES.includes(m.mode) ? m.mode : 'ffa'; showMode(); refreshLooks();
     tactical = !!m.tac; applyRules();
-    lobby = !!m.lobby; if (Array.isArray(m.votes)) { voteCount[0] = m.votes[0] | 0; voteCount[1] = m.votes[1] | 0; showVotes(); }
+    lobby = !!m.lobby; setVotes(m.votes);
+    coop.on = Number.isInteger(m.coop) && !!MISSIONS[m.coop]; coop.i = coop.on ? m.coop : 0;
+    if (m.st && MISSIONS[m.st.i]) { storySetup(m.st.i, m.st.o || {}); refreshLooks(); storyHud(); } // a mission is under way
     player.name = myName();
     player.alive = false; player.kills = player.deaths = player.score = 0; player.hp = 100;
     for (const b of bots) { b.active = false; b.alive = false; b.mesh.group.visible = false; b.net.has = false; }
@@ -3860,6 +4060,7 @@ function clientOnData(m) {
     case 'snap': {
       timeLeft = m.time;
       if (typeof m.l === 'string') for (let i = 0; i < loot.length; i++) loot[i].active = m.l[i] === '1';
+      if (Array.isArray(m.st) && story.on) storySync(m.st);
       if (Array.isArray(m.o)) { ops.wins[0] = m.o[0] | 0; ops.wins[1] = m.o[1] | 0; }
       if (Array.isArray(m.c)) { conq.score[0] = m.c[0]; conq.score[1] = m.c[1]; conq.pts.forEach((p, i) => { p.own = m.c[2 + i * 2]; p.prog = m.c[3 + i * 2]; }); }
       if (Array.isArray(m.v)) {
@@ -3906,7 +4107,14 @@ function clientOnData(m) {
     case 'cap': capFx(m); break;
     case 'chat': chatShow(m); break;
     case 'note': announce(String(m.m)); break;
-    case 'votes': if (Array.isArray(m.c)) { voteCount[0] = m.c[0] | 0; voteCount[1] = m.c[1] | 0; showVotes(); } break;
+    case 'story':
+      if (!MISSIONS[m.i]) break;
+      storySetup(m.i, m.o || {}); coop.on = true; coop.i = m.i; lobby = false;
+      refreshLooks(); storyHud();
+      if (m.cut) playCut(missionCut(m.i), () => { setState('paused'); lock(); }); else setState(state);
+      break;
+    case 'cutend': if (state === 'cut' && story.on && !story.over) cutEnd(); break; // the host is through with the briefing: off we go
+    case 'votes': setVotes(m.c); break;
     case 'round': if (Array.isArray(m.wins)) roundFx(m); break;
     case 'cfg': gameMode = MODES.includes(m.mode) ? m.mode : 'ffa'; tactical = !!m.tac; showMode(); refreshLooks(); if (state === 'ended') setState('ended'); break;
     case 'vdes': if (okVec(m.p)) vdesFx(m); break;
@@ -3919,7 +4127,7 @@ function clientOnData(m) {
     case 'size': if (Number.isFinite(m.s)) resizeArena(m.s); break;
     case 'bots': if (Number.isFinite(m.d)) { botLevel = m.d; showBots(String(m.who || '')); } break;
     case 'reset':
-      mapKind = m.kind === 'land' ? 'land' : 'city';
+      mapKind = kindOk(m.kind);
       if (Number.isFinite(m.seed)) buildMap(m.seed, m.size);
       { const was = gameMode; gameMode = MODES.includes(m.mode) ? m.mode : 'ffa'; showMode(); refreshLooks(); if (was !== gameMode) announce(MODE_NAME[gameMode]); }
       tactical = !!m.tac; applyRules();
@@ -4000,8 +4208,16 @@ function startAsHost() {
   for (const f of fighters) f.teamSet = false;
   player.name = myName();
   setStatus('');
+  if (coop.want) { // a story room: wait for the comrades in front of the first mission's map
+    const m = MISSIONS[coop.i];
+    coop.want = false; coop.on = true; lobby = true; votes.clear(); setVotes();
+    gameMode = m.type === 'conq' ? 'conq' : 'tdm'; mapKind = m.kind; tactical = false; showMode();
+    buildMap(m.seed, m.size);
+    updateBotCount();
+    return setState('ended');
+  }
   if (LOBBY) { // open the waiting room: map in the background, nobody spawned yet
-    lobby = true; votes.clear(); voteCount[0] = voteCount[1] = 0; showVotes();
+    lobby = true; votes.clear(); setVotes();
     buildMap(newSeed(), sizeFor());
     assignTeams();
     return setState('ended');
@@ -4032,7 +4248,7 @@ function leaveSession(msg = '') {
   $('clownbar').style.display = 'none';
   const ws = net.ws;
   net.ws = null; net.code = ''; net.myId = net.hostId = '';
-  lobby = false; votes.clear(); voteCount[0] = voteCount[1] = 0; showVotes(); $('chatlog').innerHTML = '';
+  lobby = false; coop.on = false; votes.clear(); setVotes(); $('chatlog').innerHTML = '';
   clearInterval(net.joinTimer);
   mode = 'solo';
   if (ws) ws.close();
@@ -4106,35 +4322,53 @@ function drawStory() {
   $('tabstorysub').textContent = done ? `${done} von ${MISSIONS.length} Missionen` : 'Operation Kantenbruch';
 }
 const storyFoes = () => fighters.filter((f) => f.active && f.alive && (f.story === 'foe' || f.story === 'boss')).length;
-function startMission(i) {
-  if (net.ws || !MISSIONS[i]) return;
+// A room opened from the story page plays the campaign together: everybody is on the side of the Freie Kanten.
+const coop = { on: false, want: false, i: 0 };
+const fin = (v, d) => (Number.isFinite(v) ? v : d);
+// every machine: who plays whom in this mission, and what has to be done. o: what the host worked out for the number of players
+function storySetup(i, o) {
   const m = MISSIONS[i];
-  ensureAudio();
   storyEnd();
-  mode = 'solo';
-  Object.assign(story, { on: true, i, m, kills: 0, got: 0, wrecks: 0, lives: m.lives, reserve: m.reserve ?? 0, boss: null, over: 0, endT: 0, shown: false, elapsed: 0, why: '', hud: '', phase2: false });
-  botLevel = m.skill * storySave.diff; botsOn = true;
-  gameMode = m.type === 'conq' ? 'conq' : 'tdm'; mapKind = m.kind; tactical = false;
+  Object.assign(story, { on: true, i, m, kills: 0, got: 0, wrecks: 0, over: 0, endT: 0, shown: false, elapsed: 0, why: '', hud: '', phase2: false, boss: null, reserve: m.reserve ?? 0,
+    diff: fin(o.diff, 1), nAllies: clamp(fin(o.al, m.allies.length) | 0, 0, m.allies.length), nFoes: clamp(fin(o.foes, m.foes) | 0, 0, bots.length), lives: fin(o.lives, m.lives) | 0, lives0: fin(o.lives, m.lives) | 0, goal: fin(o.goal, m.goal ?? 0), bossHp: fin(o.hp, 0) });
   TEAM_NAME[0] = 'Freie Kanten'; TEAM_NAME[1] = 'Quadra';
-  conq.goal = m.type === 'conq' ? m.goal : 400;
+  conq.goal = m.type === 'conq' ? story.goal : 400;
   bots.forEach((b, k) => { // the bots play the parts of this mission
     b.orig ||= { name: b.name, cos: b.cos };
-    const ally = k < m.allies.length, boss = !!m.boss && k === m.allies.length, who = ally ? CHARS[m.allies[k]] : boss ? CHARS[m.boss.who] : null;
-    b.name = who ? who.name : 'Blockwart ' + (k - m.allies.length + (m.boss ? 0 : 1));
+    const ally = k < story.nAllies, boss = !!m.boss && k === story.nAllies, who = ally ? CHARS[m.allies[k]] : boss ? CHARS[m.boss.who] : null;
+    b.name = who ? who.name : 'Blockwart ' + (k - story.nAllies + (m.boss ? 0 : 1));
     b.cos = who ? who.look : GRUNT_LOOKS[k % GRUNT_LOOKS.length];
     b.story = ally ? 'ally' : boss ? 'boss' : 'foe';
-    b.dmgMul = boss ? m.boss.dmg : 1; b.size = boss ? 1.3 : 1; b.maxHp = 100; b.lookKey = null;
+    b.dmgMul = boss ? m.boss.dmg : 1; b.size = boss ? 1.3 : 1; b.maxHp = boss ? story.bossHp || 100 : 100; b.lookKey = null;
+    b.team = ally ? 0 : 1;
   });
+  player.story = '';
+  $('objective').classList.remove('hidden');
+}
+const storyOpts = () => ({ diff: story.diff, al: story.nAllies, foes: story.nFoes, lives: story.lives0, goal: story.goal, hp: story.bossHp });
+const missionCut = (i) => { const m = MISSIONS[i]; return [['#', `Kapitel ${'I II III IV'.split(' ')[m.ch]} · ${CHAPTERS[m.ch]}\nMission ${i + 1}: ${m.title}`], ...m.intro, ['#', `Auftrag\n${m.brief}`]]; };
+function startMission(i) { // alone, or as the host of a story room
+  const together = mode === 'host';
+  if ((net.ws && !together) || !MISSIONS[i]) return;
+  const m = MISSIONS[i], x = together ? humanCount() - 1 : 0, diff = storySave.diff; // x: comrades. Each replaces an ally, brings a life and draws more of Quadra's people
+  ensureAudio();
+  if (!together) mode = 'solo';
+  const al = Math.max(0, m.allies.length - x);
+  storySetup(i, { diff, al, foes: Math.min(bots.length - al, m.foes + x), lives: m.lives + x, goal: m.type === 'kills' ? Math.round(m.goal * (1 + 0.5 * x)) : m.goal,
+    hp: m.boss ? Math.round(m.boss.hp * (diff < 1 ? 0.8 : diff > 1 ? 1.2 : 1) * (1 + 0.6 * x)) : 0 });
+  botLevel = m.skill * diff * (1 + 0.06 * x); botsOn = true;
+  gameMode = m.type === 'conq' ? 'conq' : 'tdm'; mapKind = m.kind; tactical = false; lobby = false; coop.i = i;
   for (const f of fighters) f.teamSet = false;
-  player.name = myName(); player.story = '';
+  player.name = myName();
   showMode();
   setStatus('');
   resetMatch(m.seed, m.size);
   timeLeft = m.time;
   story.boss = bots.find((b) => b.story === 'boss' && b.active) || null;
-  $('objective').classList.remove('hidden');
+  broadcast({ t: 'story', i, o: storyOpts(), cut: 1 });
+  sendRoster();
   storyHud();
-  playCut([['#', `Kapitel ${'I II III IV'.split(' ')[m.ch]} · ${CHAPTERS[m.ch]}\nMission ${i + 1}: ${m.title}`], ...m.intro, ['#', `Auftrag\n${m.brief}`]], () => { setState('paused'); lock(); });
+  playCut(missionCut(i), () => { broadcast({ t: 'cutend' }); setState('paused'); lock(); });
 }
 function storyEnd() { // back to the ordinary game: the bots get their own names and looks back
   if (story.core) { scene.remove(story.core.mesh); story.core = null; }
@@ -4147,29 +4381,29 @@ function storyEnd() { // back to the ordinary game: the bots get their own names
   refreshLooks();
 }
 function storyTeams() { // called instead of the usual balancing
-  player.team = 0;
-  bots.forEach((b, k) => { b.team = k < story.m.allies.length ? 0 : 1; });
+  for (const f of fighters) if (f.kind !== 'bot') { f.team = 0; f.teamSet = true; }
+  bots.forEach((b, k) => { b.team = k < story.nAllies ? 0 : 1; });
   refreshLooks();
 }
 function storySpawned(f) { // a boss has far more health than anybody else
-  if (f.story === 'boss') { f.hp = f.maxHp = Math.round(story.m.boss.hp * (storySave.diff < 1 ? 0.8 : storySave.diff > 1 ? 1.2 : 1)); }
+  if (f.story === 'boss') { f.hp = f.maxHp = story.bossHp; }
   else if (f.story === 'foe' && story.m.type === 'boss' && now > 1) story.reserve--;
 }
 function storyMayRespawn(f) {
   if (story.over) return false;
-  if (f === player) return story.lives >= 0;
+  if (f.kind !== 'bot') return story.lives >= 0;
   if (f.story === 'boss') return false;
   if (f.story !== 'foe') return true;
-  if (story.m.type === 'kills') return story.m.goal - story.kills > storyFoes(); // nobody comes for a fight that is already decided
+  if (story.m.type === 'kills') return story.goal - story.kills > storyFoes(); // nobody comes for a fight that is already decided
   if (story.m.type === 'boss') return story.reserve > 0;
   return true;
 }
 function storyKill(attacker, target) {
-  if (story.over) return;
-  if (target === player) {
+  if (story.over || !authority()) return; // the others learn the count from the host
+  if (target.kind !== 'bot') { // the lives belong to the whole squad
     story.lives--;
     if (story.lives < 0) storyFinish(false, 'Keine Leben mehr');
-    else announce(story.lives ? `Noch ${story.lives} Leben in Reserve` : 'Letztes Leben!', true);
+    else { const note = story.lives ? `Noch ${story.lives} Leben in Reserve` : 'Letztes Leben!'; announce(note, true); broadcast({ t: 'note', m: note }); }
   } else if (target.story === 'foe' || target.story === 'boss') story.kills++;
 }
 function storyFinish(win, why = '') {
@@ -4189,33 +4423,47 @@ function placeCore() {
     const s = spots[(Math.random() * spots.length) | 0], d = Math.hypot(s.x - player.pos.x, s.z - player.pos.z);
     if (d > bestD && !(story.core && s.x === story.core.x && s.z === story.core.z)) { best = s; bestD = d; }
   }
+  setCore(best.x, best.y ?? groundH(best.x, best.z), best.z);
+}
+function setCore(x, y, z) {
   if (!story.core) {
     const g = new THREE.Group(), box = new THREE.Mesh(coreGeo.box, coreMat.box), beam = new THREE.Mesh(coreGeo.beam, coreMat.beam);
     beam.position.y = 35; g.add(box, beam); scene.add(g);
     story.core = { mesh: g, box, x: 0, y: 0, z: 0 };
   }
-  Object.assign(story.core, { x: best.x, z: best.z, y: best.y ?? groundH(best.x, best.z) });
-  story.core.mesh.position.set(best.x, story.core.y + 1.1, best.z);
+  Object.assign(story.core, { x, y, z });
+  story.core.mesh.position.set(x, y + 1.1, z);
+}
+const coreFx = () => { const c = story.core; addSparks(_a.set(c.x, c.y + 1.1, c.z), 0x5ee0d0, 24, 2.6, 1.8); tone(880, 1320, 0.18, 0.3, 'triangle'); tone(1320, 1760, 0.2, 0.25, 'triangle', 0.1); if (story.got < story.goal) announce(`Kern ${story.got} von ${story.goal} gesichert`); };
+// what the host tells the others about the mission with every snapshot
+const storyState = () => [story.kills, story.got, story.wrecks, story.lives, story.reserve, story.over, Math.round(story.elapsed), story.why, ...(story.core ? [r2(story.core.x), r2(story.core.y), r2(story.core.z)] : [])];
+function storySync(a) {
+  const got = story.got;
+  story.kills = a[0] | 0; story.got = a[1] | 0; story.wrecks = a[2] | 0; story.lives = a[3] | 0; story.reserve = a[4] | 0; story.elapsed = fin(a[6], 0);
+  if (story.got > got && story.core) coreFx();
+  if (Number.isFinite(a[8]) && Number.isFinite(a[9]) && Number.isFinite(a[10])) setCore(a[8], a[9], a[10]);
+  if (a[5] && !story.over) storyFinish(a[5] > 0, String(a[7] || '').slice(0, 60));
 }
 function storyHud() { // the goal, how far we are, lives, and the boss's health
   const m = story.m;
   let line = '';
-  if (m.type === 'kills') line = `Ausgeschaltet ${story.kills} / ${m.goal}`;
-  else if (m.type === 'conq') line = `Punkte halten · ${Math.floor(conq.score[0])} / ${m.goal}`;
+  if (!story.boss && m.boss) story.boss = bots.find((b) => b.story === 'boss' && b.active) || null;
+  if (m.type === 'kills') line = `Ausgeschaltet ${story.kills} / ${story.goal}`;
+  else if (m.type === 'conq') line = `Punkte halten · ${Math.floor(conq.score[0])} / ${story.goal}`;
   else if (m.type === 'survive') line = 'Durchhalten, bis die Uhr abläuft';
-  else if (m.type === 'wreck') line = `Fahrzeuge zerstört ${story.wrecks} / ${m.goal}`;
+  else if (m.type === 'wreck') line = `Fahrzeuge zerstört ${story.wrecks} / ${story.goal}`;
   else if (m.type === 'boss') line = story.boss ? `${story.boss.name}${story.reserve > 0 ? ` · Reserve ${story.reserve}` : ''}` : '';
   else if (m.type === 'collect') {
     const c = story.core;
     let hint = '';
     if (c) { const d = Math.hypot(c.x - player.pos.x, c.z - player.pos.z), a = wrapPi(Math.atan2(-(c.x - player.pos.x), -(c.z - player.pos.z)) - player.yaw); hint = ` · ${'↑↖←↙↓↘→↗'[((Math.round(a / (Math.PI / 4)) % 8) + 8) % 8]} ${Math.round(d)} m`; }
-    line = `Kerne ${story.got} / ${m.goal}${hint}`;
+    line = `Kerne ${story.got} / ${story.goal}${hint}`;
   }
   const bossK = story.boss && story.boss.alive ? Math.max(0, story.boss.hp / story.boss.maxHp) : -1;
   const key = line + '|' + story.lives + '|' + Math.round(bossK * 100);
   if (key === story.hud) return;
   story.hud = key;
-  $('objective').innerHTML = `<span><b>ZIEL</b>${esc(line)}</span><span class="lives">${'♥'.repeat(Math.max(0, story.lives))}<i>${'♥'.repeat(Math.max(0, m.lives - Math.max(0, story.lives)))}</i></span>${bossK >= 0 ? `<div class="bar boss"><i style="width:${bossK * 100}%"></i></div>` : ''}`;
+  $('objective').innerHTML = `<span><b>ZIEL</b>${esc(line)}</span><span class="lives">${'♥'.repeat(Math.max(0, story.lives))}<i>${'♥'.repeat(Math.max(0, story.lives0 - Math.max(0, story.lives)))}</i></span>${bossK >= 0 ? `<div class="bar boss"><i style="width:${bossK * 100}%"></i></div>` : ''}`;
 }
 function storyUpdate(dt) {
   const m = story.m;
@@ -4231,15 +4479,15 @@ function storyUpdate(dt) {
     return playCut(m.outro, fin);
   }
   story.elapsed += dt;
+  if (story.core) { story.core.box.rotation.y += dt * 2.2; story.core.box.position.y = Math.sin(now * 3) * 0.15; }
+  if (!authority()) return storyHud(); // the host keeps count
   if (m.type === 'collect') {
     if (!story.core) placeCore();
     const c = story.core;
-    c.box.rotation.y += dt * 2.2; c.box.position.y = Math.sin(now * 3) * 0.15;
-    if (player.alive && !driving && Math.hypot(c.x - player.pos.x, c.z - player.pos.z) < 1.7 && Math.abs(player.pos.y - c.y) < 3) {
+    if (fighters.some((f) => f.kind !== 'bot' && f.active && f.alive && !f.inVeh && Math.hypot(c.x - f.pos.x, c.z - f.pos.z) < 1.7 && Math.abs(f.pos.y - c.y) < 3)) {
       story.got++;
-      addSparks(_a.set(c.x, c.y + 1.1, c.z), 0x5ee0d0, 24, 2.6, 1.8);
-      tone(880, 1320, 0.18, 0.3, 'triangle'); tone(1320, 1760, 0.2, 0.25, 'triangle', 0.1);
-      if (story.got < m.goal) { announce(`Kern ${story.got} von ${m.goal} gesichert`); placeCore(); }
+      coreFx();
+      if (story.got < story.goal) placeCore();
     }
   }
   const b = story.boss;
@@ -4248,12 +4496,12 @@ function storyUpdate(dt) {
     announce(`${b.name} wird wütend – Verstärkung rückt an!`, true);
     tone(200, 90, 0.6, 0.35, 'sawtooth');
   }
-  if (m.type === 'kills' && story.kills >= m.goal) storyFinish(true);
-  else if (m.type === 'collect' && story.got >= m.goal) storyFinish(true);
-  else if (m.type === 'wreck' && story.wrecks >= m.goal) storyFinish(true);
+  if (m.type === 'kills' && story.kills >= story.goal) storyFinish(true);
+  else if (m.type === 'collect' && story.got >= story.goal) storyFinish(true);
+  else if (m.type === 'wreck' && story.wrecks >= story.goal) storyFinish(true);
   else if (m.type === 'boss' && b && !b.alive && now > 1) storyFinish(true);
-  else if (m.type === 'conq' && conq.score[0] >= m.goal) storyFinish(true);
-  else if (m.type === 'conq' && conq.score[1] >= m.goal) storyFinish(false, 'Quadra hält die Punkte');
+  else if (m.type === 'conq' && conq.score[0] >= story.goal) storyFinish(true);
+  else if (m.type === 'conq' && conq.score[1] >= story.goal) storyFinish(false, 'Quadra hält die Punkte');
   else if (timeLeft <= 0) storyFinish(m.type === 'survive', 'Zeit abgelaufen');
   storyHud();
 }
@@ -4267,6 +4515,7 @@ function storyResult() { // the page shown after a mission
 }
 function storyContinue() { // the big button on the result page
   if (story.over > 0 && story.i === MISSIONS.length - 1) { leaveSession(''); showTab('story'); return; }
+  if (mode === 'client') return sendHost({ t: 'start' }); // anybody in the room may go on
   startMission(story.over > 0 ? story.i + 1 : story.i);
 }
 
@@ -4274,6 +4523,7 @@ function storyContinue() { // the big button on the result page
 const cut = { lines: [], i: 0, t: 0, typed: 0, actors: {}, done: null, base: new V3(), dir: 0 };
 function playCut(lines, done) {
   if (!lines || !lines.length) return done();
+  if (cut.lines.length) { for (const fig of Object.values(cut.actors)) { scene.remove(fig.root); fig.dispose(); } cut.lines = []; } // a new scene cuts the old one short
   if (document.pointerLockElement) document.exitPointerLock();
   cut.lines = lines; cut.done = done; cut.actors = {};
   cut.base.copy(player.pos);
@@ -4360,12 +4610,13 @@ $('cut').addEventListener('click', cutAdvance);
 $('cutskip').addEventListener('click', (e) => { e.stopPropagation(); cutEnd(); });
 $('stlist').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && !b.disabled) startMission(+b.dataset.i); });
 $('stgo').addEventListener('click', () => startMission(+$('stgo').dataset.i));
+$('stcoop').addEventListener('click', () => { if (net.ws) return; ensureAudio(); coop.want = true; coop.i = +$('stgo').dataset.i; hostRoom(); });
 $('stdiff').addEventListener('click', (e) => { if (!e.target.dataset.v) return; storySave.diff = +e.target.dataset.v; localStorage.setItem('kf-story', JSON.stringify(storySave)); drawStory(); });
 drawStory();
 
 // ---------------------------------------------------------------- menu wiring
 $('solo').addEventListener('click', () => { ensureAudio(); startSolo(); });
-$('host').addEventListener('click', () => { ensureAudio(); hostRoom(); });
+$('host').addEventListener('click', () => { ensureAudio(); coop.want = false; hostRoom(); });
 $('join').addEventListener('click', () => { ensureAudio(); joinRoom($('code').value); });
 $('code').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('join').click(); });
 $('play').addEventListener('click', () => {
@@ -4405,7 +4656,7 @@ addEventListener('keydown', (e) => { // the main menu can be walked with the arr
   tone(520, 700, 0.04, 0.08, 'square');
 });
 const BOT_NAME = { 0: 'ohne Bots', 0.6: 'Bots leicht', 1: 'Bots normal', 1.45: 'Bots schwer' };
-function drawSetup() { $('setupsum').textContent = `${MODE_NAME[modePref]} · ${kindPref === 'land' ? 'Gelände' : 'Stadt'} · ${tacPref ? 'Taktik' : 'Arcade'} · ${BOT_NAME[difficulty] || 'Bots'}`; }
+function drawSetup() { $('setupsum').textContent = `${MODE_NAME[modePref]} · ${kindName(kindPref)} · ${tacPref ? 'Taktik' : 'Arcade'} · ${BOT_NAME[difficulty] || 'Bots'}`; }
 $('setup').addEventListener('click', drawSetup);
 drawSetup();
 const TIPS = ['Rakete vor die Füße und springen: Der Raketensprung trägt dich auf jedes Dach.', 'Leertaste gedrückt halten und im Sprung lenken – so wirst du mit jedem Hüpfer schneller.', 'In Lootboxen stecken manchmal Figuren, Hüte und Umhänge für deinen Spind.', 'Im Story-Modus wartet Direktor Quader. Er hält sich für unbesiegbar.', 'Ducken (C) macht dich kleiner – und passt durch niedrige Löcher in der Wand.', 'Zwei Kills in vier Sekunden, und der Ansager wird laut. Bei fünf gibt es ein Kantengewitter.', 'Panzer lachen über Kugeln. Raketen, Granaten und Bomben finden sie weniger lustig.', 'Rauch (Q) verdeckt Namensschilder, die Blendgranate (F) nimmt Bots die Sicht.', 'Kopftreffer zählen 150 statt 100 Punkte.', 'Unter Optionen gibt es den Bildstil „Modern“ – falls dir 1998 zu pixelig ist.'];

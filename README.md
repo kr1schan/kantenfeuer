@@ -1,29 +1,45 @@
 # Kantenfeuer
 
-Ein schneller Arena-Shooter für den Browser, allein gegen Bots oder mit bis zu acht Leuten in einem Raum. Alles läuft im Browser; für den Mehrspieler-Betrieb vermittelt ein kleiner Server auf Cloudflare Workers.
+A fast arena shooter for the browser: alone against bots, through a story campaign (solo or co-op), or with up to eight people in one room. Everything runs in the browser; for multiplayer a small server on Cloudflare Workers relays the traffic.
 
-Das Spiel ist ein Originalprojekt: Karten und Geräusche werden zur Laufzeit erzeugt. Die Oberflächen-Texturen stammen von [Poly Haven](https://polyhaven.com), die Figuren aus dem Paket „KayKit Adventurers“ von [Kay Lousberg](https://www.kaylousberg.com) – beides gemeinfrei (CC0).
+The game is an original project: the random maps and all sounds are generated at runtime. The surface textures come from [Poly Haven](https://polyhaven.com), the characters from the "KayKit Adventurers" pack by [Kay Lousberg](https://www.kaylousberg.com) – both public domain (CC0). The in-game interface is in German.
 
-## Was drin ist
+## Screenshots
 
-- **Zwei Kartentypen**, jede Runde neu aus einem Startwert erzeugt:
-  - **Stadt:** Blöcke und enge Gassen mit Häusern, Höfen, Hochständen und Türmen. Die Arena wächst und schrumpft mit der Spielerzahl.
-  - **Gelände:** 300 × 300 Meter mit Hügeln, Bergen, einem Dorf, zwei Basen, Panzern und Flugzeugen.
-- **Vier Spielmodi:** Jeder gegen jeden, Team-Deathmatch, Eroberung (drei Punkte halten) und Einsatz (Runden ohne Wiedereinstieg).
-- **Zwei Regelwerke:**
-  - **Arcade:** alle Waffen, Heilung, Lootboxen, Sprungfelder.
-  - **Taktik:** Ausrüstung wählen, Wunden verbinden, begrenzte Magazine.
-- **Waffen:** Sturmgewehr, Präzisionsgewehr, Schrotflinte, Wurfmesser, Raketenwerfer, Pistole, Maschinenpistole, dazu Hand-, Rauch- und Blendgranaten.
-- **Zerstörbare Umgebung:** Wände, Dächer und Stege gehen kaputt und stürzen ein.
-- **Bots** in drei Stärken, die Loot sammeln, Punkte erobern und Panzer mit Raketen bekämpfen.
-- **Mehrspieler:** Raumcode oder Einladungslink, Lobby, Teamwahl, Kartenabstimmung, Textchat. Verlässt der Host den Raum, übernimmt automatisch ein anderer Spieler.
+| | |
+|---|---|
+| ![Main menu](docs/screenshots/menu.jpg) | ![Fighting in the random city](docs/screenshots/city.jpg) |
+| Main menu with your own fighter | Random city map |
+| ![Fixed map Karawanserei](docs/screenshots/karawanserei.jpg) | ![Fixed map Altstadt](docs/screenshots/altstadt.jpg) |
+| Fixed map "Karawanserei" | Fixed map "Altstadt" |
+| ![Outdoor map with vehicles](docs/screenshots/land.jpg) | ![Story cutscene](docs/screenshots/story.jpg) |
+| Outdoor map with tanks and planes | Cutscene of the story mode |
+| ![Locker](docs/screenshots/locker.jpg) | ![Story page](docs/screenshots/campaign.jpg) |
+| Locker: character, hat and cape | Campaign overview |
+| ![Fixed map Güterhalle](docs/screenshots/gueterhalle.jpg) | ![Co-op lobby](docs/screenshots/coop-lobby.jpg) |
+| Fixed map "Güterhalle" | Lobby of a co-op story room |
 
-- **Revolver „Donner“:** Feuertaste halten lädt auf, loslassen schießt – voll aufgeladen mit 2,4-fachem Schaden.
-- **Profil:** Stufen, ein Talentbaum mit drei Zweigen (Präzision, Tempo, Zähigkeit) und sieben legendäre Gegenstände, die bei Kills an Mitspielern fallen.
+## What's in it
 
-## Lokal starten
+- **Five maps:**
+  - **Stadt (city, random):** blocks and narrow alleys with houses, yards, raised stands and towers, generated anew from a seed every round. The arena grows and shrinks with the number of players.
+  - **Gelände (outdoors, random):** 300 × 300 metres of hills and mountains with a village, two bases, tanks and planes.
+  - **Karawanserei, Güterhalle, Altstadt (fixed):** hand-drawn maps in the tradition of classic competitive shooters – two bases, three routes, choke points, the same every round. They are drawn as text in `src/maps.js` and easy to edit.
+- **Four game modes:** free-for-all, team deathmatch, conquest (hold three points) and "Einsatz" (rounds without respawn).
+- **Story mode "Operation Kantenbruch":** 12 missions in 4 chapters with cutscenes, about three hours. Playable alone or **co-op**: open a story room, friends join with the room code, lives are shared.
+- **Two rule sets:**
+  - **Arcade:** all weapons, healing, loot boxes, jump pads.
+  - **Taktik:** choose a loadout, bandage wounds, limited magazines.
+- **Weapons:** assault rifle, sniper rifle, shotgun, throwing knife, rocket launcher, pistol, submachine gun, a chargeable revolver, plus frag, smoke and flash grenades. Rocket jumps work.
+- **Destructible world:** walls, roofs and walkways break and collapse.
+- **Bots** in three strengths. They plan routes down the middle of alleys, follow gunfire, look for an enemy where they last saw them, retreat when badly hurt, fetch loot, capture points and fight tanks with rockets.
+- **Multiplayer:** room code or invitation link, lobby, team choice, map vote, text chat. When the host leaves, another player takes over automatically.
+- **Profile and locker:** levels, a talent tree with three branches, seven legendary items, and characters, hats and capes that have to be found first.
+- **Look:** a 90s retro style (480 lines, hard pixels, dithering) by default, switchable to "Modern". An announcer calls out multi-kills and killing sprees.
 
-Voraussetzung ist Node.js (getestet mit Version 26).
+## Run it locally
+
+You need Node.js (tested with version 26).
 
 ```
 npm install
@@ -31,73 +47,74 @@ npm run build
 npm run server
 ```
 
-Danach läuft das Spiel samt Vermittlungsserver unter http://localhost:8787.
+The game and its relay server then run at http://localhost:8787.
 
-Zum Entwickeln mit automatischem Neuladen zusätzlich in einem zweiten Terminal:
+For development with hot reload, additionally run in a second terminal:
 
 ```
 npm run dev
 ```
 
-Der Entwicklungsserver leitet die Raumverbindungen an den lokalen Vermittlungsserver auf Port 8787 weiter.
+The development server forwards room connections to the local relay server on port 8787.
 
-## Online stellen
+## Put it online
 
-Das Spiel und der Vermittlungsserver laufen zusammen als ein Cloudflare Worker. Ein kostenloser Cloudflare-Account reicht.
+The game and the relay server run together as one Cloudflare Worker. A free Cloudflare account is enough.
 
 ```
 npx wrangler login
 npm run deploy
 ```
 
-Am Ende der Ausgabe steht die Adresse. Nach Änderungen genügt wieder `npm run deploy`.
+The address is printed at the end of the output. After changes, `npm run deploy` again is all it takes.
 
-## Steuerung
+## Controls
 
-| Taste | Wirkung |
+| Key | Effect |
 |---|---|
-| W A S D | Laufen |
-| Leertaste | Springen, gedrückt halten für Bunnyhop |
-| C oder linke Umschalttaste | Ducken |
-| Maus, Linksklick | Zielen, Feuern |
-| Rechtsklick | Visier; mit dem Messer: Werfen |
-| R | Nachladen |
-| 1–5, Mausrad | Waffe wechseln |
-| G / Q / F | Granate / Rauchgranate / Blendgranate |
-| B | Wunde verbinden (Taktik-Regeln) |
-| E | In Fahrzeug ein- und aussteigen |
-| Tab | Punktestand |
+| W A S D | Move |
+| Space | Jump, hold for bunny hops |
+| C or left Shift | Crouch |
+| Mouse, left click | Aim, fire |
+| Right click | Sights; with the knife: throw |
+| R | Reload |
+| 1–6, mouse wheel | Switch weapon |
+| G / Q / F | Frag grenade / smoke grenade / flash grenade |
+| B | Bandage a wound (Taktik rules) |
+| E | Get into and out of a vehicle |
+| Tab | Scoreboard |
 | Enter | Chat |
-| Esc | Menü |
+| Esc | Menu |
 
-Im Panzer lenken A und D, die Maus dreht den Turm. Das Flugzeug startet mit gehaltenem W und folgt danach der Blickrichtung; Rechtsklick oder Leertaste wirft eine Bombe.
+In a tank A and D steer and the mouse turns the turret. The plane takes off while W is held and then follows your view; right click or Space drops a bomb.
 
-## Aufbau
+## Layout
 
-| Datei | Inhalt |
+| File | Contents |
 |---|---|
-| `src/main.js` | das gesamte Spiel: Darstellung, Physik, Bots, Kartengenerator, Netzwerk |
-| `src/story.js` | Story-Modus: Figuren, Missionen und Dialoge der Zwischensequenzen |
-| `src/figures.js` | Figuren: Modelle laden, Hüte und Umhänge kombinieren, Animation, Vorschau im Spind |
-| `public/tex/`, `public/models/` | Texturen und Figurenmodelle (CC0) |
-| `index.html` | Menü, HUD und Gestaltung |
-| `server/worker.js` | Vermittlungsserver: ein Durable Object pro Raum, leitet Nachrichten weiter und bestimmt den Host |
-| `wrangler.jsonc` | Einstellungen für Cloudflare |
-| `PROMPT.md` | Beschreibung des Spiels als Auftrag für einen Coding-Agenten |
+| `src/main.js` | the whole game: rendering, physics, bots, map generator, network |
+| `src/maps.js` | the fixed maps, drawn as text (one letter is 2 m × 2 m) |
+| `src/story.js` | story mode: characters, missions and the dialogue of the cutscenes |
+| `src/figures.js` | characters: loading models, combining hats and capes, animation, locker preview |
+| `public/tex/`, `public/models/` | textures and character models (CC0) |
+| `index.html` | menu, HUD and styling |
+| `server/worker.js` | relay server: one Durable Object per room, forwards messages, picks the host, referees |
+| `wrangler.jsonc` | Cloudflare settings |
+| `PROMPT.md` | a description of the game as a brief for a coding agent |
 
-Als einzige Laufzeit-Bibliothek dient three.js für die Darstellung; es steckt keine Spiele-Engine dahinter.
+three.js for rendering is the only runtime library; there is no game engine behind it.
 
-## Testen
+## Testing
 
-Mit `?debug` in der Adresse startet das Spiel ohne Mausfang, überspringt die Lobby und legt seinen Zustand unter `window.game` offen. `?debug&seed=4` legt zusätzlich die Karte fest. Damit lässt sich das Spiel mit ferngesteuerten Browsern prüfen, auch mit mehreren gleichzeitig für den Mehrspieler-Betrieb.
+With `?debug` in the address the game starts without pointer lock, skips the lobby and exposes its state as `window.game`. `?debug&seed=4` additionally fixes the map. That makes it possible to test the game with remote-controlled browsers, several at once for multiplayer.
 
-## Gut zu wissen
+## Good to know
 
-- **Schummeln wird erschwert, nicht verhindert.** Der Server liest mit und prüft, was ohne Kartenkenntnis prüfbar ist: Lauftempo, Feuerrate, Schaden pro Sekunde und ob zu jedem Treffer ein Schuss gehört, der beim Schützen beginnt und beim Opfer endet. Der Server führt außerdem ein eigenes Lebenspunkte-Konto je Spieler und ordnet Tode an, die der Raumleiter nicht ausführt, und er wertet die Schüsse statistisch auf Zielhilfen aus. Wer auffällt, wird für 12 Stunden zum Clown: rote Nase, Perücke, Schild und Lichtsäule durch alle Wände, Konfetti statt Kugeln, Hupen, peinliche Chat-Sätze, dreifacher Schaden und 500 Punkte Abzug. Zusätzlich verwirft der Raumleiter Treffer durch Wände, und die Browser der Mitspieler melden dem Server, wenn jemand in Wänden steckt, schwebt oder Treffer ohne Schaden wegsteckt. Grenzen: Ein Zielhilfe-Programm, das plausible Schüsse abgibt, fällt nicht auf, und der Raumleiter selbst lässt sich nur eingeschränkt prüfen – dafür müsste der Server die ganze Runde selbst simulieren.
-- **Fortschritt liegt auf dem Server.** Punkte gibt es nur für Kills an echten Mitspielern im selben Raum, nie für Bots und nie im Solo-Spiel. Das Profil hängt an einer zufälligen Kennung im Browser-Speicher; wer ihn löscht, fängt neu an.
-- **Kostenloses Kontingent.** Der Vermittlungsserver ist für eine Handvoll Spieler ausgelegt. Vor größeren Runden die aktuellen Limits für Workers und Durable Objects im Cloudflare-Dashboard prüfen.
-- **Noch keine Lizenz.** Der Code ist einsehbar, eine Lizenz für die Weiterverwendung ist bisher nicht festgelegt.
+- **Cheating is made harder, not impossible.** The server reads along and checks what can be checked without knowing the map: running speed, rate of fire, damage per second, and whether every hit belongs to a shot that starts at the shooter and passes the victim. The server also keeps its own health account per player and orders deaths the host does not carry out, and it analyses shots statistically for aim assistance. Whoever stands out becomes a clown for 12 hours: red nose, wig, sign and a beam of light through all walls, confetti instead of bullets, honking, embarrassing chat lines, triple damage and 500 points off. In addition, the host discards hits through walls, and the other players' browsers report to the server when somebody is stuck in walls, hovers or shrugs off hits without damage. Limits: an aim assist that fires plausible shots goes unnoticed, and the host itself can only be checked to a degree – for that the server would have to simulate the whole round.
+- **Progress lives on the server.** Points are only paid for kills on real players in the same room, never for bots and never in solo play. The profile hangs on a random id in the browser's storage; clear it and you start over. Story progress is stored in the browser only.
+- **Free tier.** The relay server is meant for a handful of players. Before bigger sessions, check the current limits for Workers and Durable Objects in the Cloudflare dashboard.
+- **No licence yet.** The code can be read; a licence for reuse has not been chosen.
 
-## Entstehung
+## How it came about
 
-Das Spiel ist im Dialog mit einem Coding-Agenten (Claude Code) entstanden. `PROMPT.md` fasst zusammen, was dabei gebaut wurde, und kann als Ausgangspunkt für einen Nachbau dienen.
+The game was made in conversation with a coding agent (Claude Code). `PROMPT.md` sums up what was built and can serve as a starting point for a rebuild.
