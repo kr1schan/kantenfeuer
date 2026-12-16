@@ -96,6 +96,10 @@ Die Waffen in der Hand sind aus vielen Quadern und Zylindern gebaut (Lauf, Schie
 - Zwischensequenzen vor und nach jeder Mission in der Spielgrafik: schwarze Balken, die Sprecher stehen als Figuren dort, wo der Spieler steht, die Kamera schneidet von Gesicht zu Gesicht (von der Seite mit mehr Platz, langsam heranfahrend); Funksprüche und Erzähler zeigen einen Kreisflug über die Karte; Titelkarten für Kapitel, Auftrag und Abspann. Text wird mit Piepsen getippt. Leertaste/Klick: Zeile fertig bzw. weiter, Esc: überspringen.
 - Menü-Reiter „Story“: Fortschritt, großer Knopf zum Weiterspielen, Schwierigkeit (Leicht/Normal/Schwer), Missionsliste je Kapitel mit Bestzeit; gesperrt ist, was noch nicht erreicht wurde. Ergebnisseite nach jeder Mission (Zeit, Kills, Tode, Leben, Trefferquote) mit „Nächste Mission“ oder „Nochmal versuchen“. Fortschritt liegt im Browser (`localStorage`). Texte und Missionsdaten stehen in `src/story.js`.
 
+## Teams erkennen und ausgleichen
+- In Team-Modi ist die ganze Figur samt Hut und Umhang kräftig in der Teamfarbe eingefärbt und leuchtet leicht in ihr. Über Teamkameraden schwebt ein Pfeil in der Teamfarbe, der wie ihr Namensschild durch Wände sichtbar ist; Gegner haben keinen.
+- Die Teams sind zahlenmäßig ausgeglichen: Neue kommen ins kleinere Team, Bots füllen auf. Reicht das nicht (jemand geht, Bots sind aus) und der Unterschied ist größer als eins, wechselt der punktschwächste Spieler des größeren Teams mit Durchsage die Seite. Ein freiwilliger Wechsel ist nur möglich, wenn die Teams danach ausgeglichen bleiben.
+
 ## Multiplayer
 
 - Raum erstellen ergibt einen vierstelligen Code und Einladungslink; bis zu acht Spieler, Bots füllen auf.
@@ -114,7 +118,7 @@ Die Waffen in der Hand sind aus vielen Quadern und Zylindern gebaut (Lauf, Schie
 
 Stil: bewusst kantig, alles aus Quadern, aber mit ordentlichem Licht. Filmische Tonwertkurve; der Himmel wird als Umgebungslicht und Spiegelung für alle Oberflächen verwendet. Oberflächen bekommen ihr Relief aus der Normal-Map, Rauheit und dunkle Fugen aus der dritten Textur und einen Schatten am Fuß jeder Wand; die Texturen werden im Weltraum aufgelegt, damit sie sich nie verzerren; bei Regen ist der Boden nass und glänzt. Himmel mit ziehenden Wolken, Sonne und Sternen. Figuren: die animierten Modelle (Beine laufen, stehen oder springen je nach Bewegung, die Arme halten die Waffe im Anschlag; die Waffe folgt der rechten Hand und zeigt immer in Blickrichtung). Der Blick nach oben und unten wird mit übertragen: Oberkörper, Kopf und Waffe neigen sich mit, Bots schauen auf ihr Ziel. Schussspuren und Mündungsfeuer anderer Kämpfer beginnen an der Laufmündung ihrer Figur, nicht am Kopf. Die eigene Waffe mit Händen und Ärmeln, Metall reflektiert den Himmel.
 
-Effekte: Bloom, Farbsäume und Rotstich bei Treffern, Entsättigung im Tod, Druckwelle bei Explosionen, Lichtstrahlen von der Sonne, Sternenhimmel, Kantenlicht auf Figuren, Einschusslöcher und Brandflecken, Patronenhülsen, Mündungsfeuer mit Lichtschein, Trümmer und Staub bei Zerstörung, Wetter (nicht unter Dächern), Bodennebel, Laternen und beleuchtete Fenster, Auflösen der Figuren in Würfel beim Tod, Treffer-Aufblitzen, Pfützen auf Regenkarten. Keine Bewegungs- und keine Tiefenunschärfe.
+Effekte: Bloom (dezent, nur um wirklich helle Dinge), Farbsäume und Rotstich bei Treffern, Entsättigung im Tod, Druckwelle bei Explosionen, Lichtstrahlen von der Sonne, Sternenhimmel, Kantenlicht auf Figuren, Einschusslöcher und Brandflecken, Patronenhülsen, Mündungsfeuer mit Lichtschein, Trümmer und Staub bei Zerstörung, Wetter (nicht unter Dächern), Bodennebel, Laternen und beleuchtete Fenster, Auflösen der Figuren in Würfel beim Tod, Treffer-Aufblitzen, Pfützen auf Regenkarten. Keine Bewegungs- und keine Tiefenunschärfe.
 
 Gleichartige Blöcke als Instanzen zeichnen, damit die Zahl der Zeichenaufrufe trotz mehrerer hundert Bauteile niedrig bleibt.
 

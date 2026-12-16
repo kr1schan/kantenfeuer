@@ -23,7 +23,7 @@ const findBone = (root, name) => { let hit = null; root.traverse((o) => { if (!h
 function rim(m) {
   m.onBeforeCompile = (sh) => {
     sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>',
-      '#include <emissivemap_fragment>\n  float rim = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 2.4);\n  totalEmissiveRadiance += (diffuseColor.rgb + 0.1) * rim * 0.9;');
+      '#include <emissivemap_fragment>\n  float rim = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 2.4);\n  totalEmissiveRadiance += (diffuseColor.rgb + 0.06) * rim * 0.4;');
   };
   return m;
 }
@@ -33,7 +33,11 @@ function matFor(src, tint) { // one material per texture and team colour
   if (!tinted.has(key)) {
     const m = rim(src.clone());
     m.roughness = 0.75; m.metalness = 0;
-    if (tint != null) m.color.set(0xffffff).lerp(new THREE.Color(tint), 0.62).multiplyScalar(1.15);
+    if (tint != null) { // team colour: the whole fighter is dyed, and glows a little in it so it also reads in the shade
+      const c = new THREE.Color(tint);
+      m.color.set(0xffffff).lerp(c, 0.9).multiplyScalar(1.25);
+      if (m.emissive) { m.emissive.copy(c).multiplyScalar(0.16); m.emissiveMap = null; }
+    }
     tinted.set(key, m);
   }
   return tinted.get(key);
@@ -141,8 +145,9 @@ export function makeFigure(look, tint = null, pose = 'fight') {
   const skinned = [];
   model.traverse((o) => { if (o.isMesh) { o.material = matFor(o.material, tint); o.castShadow = true; o.frustumCulled = false; if (o.isSkinnedMesh) skinned.push(o); } });
   const head = findBone(model, 'head'), chest = findBone(model, 'chest'), spine = findBone(model, 'spine'), hand = findBone(model, 'handslotr');
-  if (hi >= 0 && lib.hats[hi] && head) head.add(lib.hats[hi].clone());
-  if (ci >= 0 && lib.capes[ci] && chest) chest.add(lib.capes[ci].clone());
+  const piece = (src) => { const o = src.clone(); if (tint != null && o.material !== glowMat) o.material = matFor(o.material, tint); return o; }; // hat and cape wear the team colour too
+  if (hi >= 0 && lib.hats[hi] && head) head.add(piece(lib.hats[hi]));
+  if (ci >= 0 && lib.capes[ci] && chest) chest.add(piece(lib.capes[ci]));
   // the bones only go to the graphics card again when the pose has changed
   let dirty = true;
   for (const sk of new Set(skinned.map((o) => o.skeleton))) { const base = sk.update; sk.update = function () { if (dirty) { base.call(this); dirty = false; } }; }

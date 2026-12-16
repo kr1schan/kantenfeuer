@@ -1125,6 +1125,19 @@ function boxBody(g, color) { // stand-in until the character models are loaded
   });
   return legs;
 }
+const markMats = new Map();
+function markMat(color) {
+  if (!markMats.has(color)) {
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const g = c.getContext('2d');
+    g.beginPath(); g.moveTo(8, 12); g.lineTo(56, 12); g.lineTo(32, 54); g.closePath();
+    g.fillStyle = '#' + new THREE.Color(color).getHexString(); g.fill();
+    g.lineWidth = 7; g.strokeStyle = '#000'; g.stroke(); g.lineWidth = 2.5; g.strokeStyle = '#fff'; g.stroke();
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+    markMats.set(color, new THREE.SpriteMaterial({ map: t, transparent: true, depthTest: false, depthWrite: false, fog: false }));
+  }
+  return markMats.get(color);
+}
 function makeBodyMesh(color, name, cos = null, tint = null) {
   const g = new THREE.Group();
   g.rotation.order = 'YXZ';
@@ -1135,12 +1148,15 @@ function makeBodyMesh(color, name, cos = null, tint = null) {
   const ctx = c.getContext('2d');
   ctx.font = '700 34px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.strokeText(name, 128, 32);
-  ctx.fillStyle = '#' + new THREE.Color(color).lerp(new THREE.Color(0xffffff), 0.5).getHexString(); ctx.fillText(name, 128, 32);
+  ctx.fillStyle = '#' + new THREE.Color(color).lerp(new THREE.Color(0xffffff), tint != null ? 0.15 : 0.5).getHexString(); ctx.fillText(name, 128, 32);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
   tag.scale.set(1.8, 0.45, 1); tag.position.y = fig && fig.hasHat ? 2.8 : 2.35;
   g.add(tag);
+  const mark = new THREE.Sprite(markMat(color)); // team mates carry an arrow above their head that shows through walls
+  mark.scale.set(0.62, 0.62, 1); mark.position.y = tag.position.y + 0.5; mark.renderOrder = 11; mark.visible = false;
+  g.add(mark);
   const shield = new THREE.Mesh(shieldGeo, shieldMat);
   shield.scale.set(0.95, 1.2, 0.95); shield.position.y = 1.0; shield.visible = false;
   g.add(shield);
@@ -1149,7 +1165,7 @@ function makeBodyMesh(color, name, cos = null, tint = null) {
   g.add(flash);
   g.visible = false;
   scene.add(g);
-  return { group: g, legs, fig, tag, shield, flash };
+  return { group: g, legs, fig, tag, mark, shield, flash };
 }
 const BOT_DEFS = [['Kantenkarl', 0xe0705a], ['Voxelvera', 0x5ee0d0], ['Blockbert', 0xf2c14e], ['Quaderquinn', 0xb07cff], ['Würfelwanda', 0xff6fa8], ['Polyphil', 0x7fd35c], ['Pixelpaula', 0x5aa2ff]];
 const BOT_LOOKS = [[2, 0, 0], [4, 2, 2], [3, 1, 1], [0, -1, 3], [1, -1, -1], [0, 5, -1], [2, 4, -1]]; // [skin, hat, cape]
@@ -1201,6 +1217,15 @@ function assignTeams() { // authority only: people keep their side, newcomers an
   for (const f of fighters) if (f.active && f.kind !== 'bot' && f.teamSet) size[f.team]++;
   for (const f of fighters) if (f.active && f.kind !== 'bot' && !f.teamSet) { f.team = size[0] <= size[1] ? 0 : 1; f.teamSet = true; size[f.team]++; }
   for (const f of fighters) if (f.active && f.kind === 'bot') { f.team = size[0] <= size[1] ? 0 : 1; size[f.team]++; }
+  while (Math.abs(size[0] - size[1]) > 1) { // too few bots to even it out (somebody left, bots are off): the weakest player of the bigger team changes sides
+    const big = size[0] > size[1] ? 0 : 1;
+    const mover = fighters.filter((f) => f.active && f.kind !== 'bot' && f.team === big).sort((x, y) => x.score - y.score || y.id.localeCompare(x.id, undefined, { numeric: true }))[0];
+    if (!mover) break;
+    mover.team = 1 - big; size[big]--; size[1 - big]++;
+    const note = `${mover.name} wechselt zum Ausgleich zu Team ${TEAM_NAME[1 - big]}`;
+    broadcast({ t: 'note', m: note }); announce(note);
+    if (running() && mover.alive) spawn(mover); // straight to the new side
+  }
   refreshLooks();
 }
 const teamScore = (t) => fighters.reduce((sum, f) => sum + (f.active && f.team === t ? f.score : 0), 0);
@@ -3320,13 +3345,14 @@ function animate(f, dt) {
     const k = Math.max(0, 1 - f.deadT / 0.2); // the body collapses into the cubes spawned by onKill
     m.group.visible = k > 0;
     m.group.scale.set(1 + (1 - k) * 0.5, k, 1 + (1 - k) * 0.5);
-    m.tag.visible = false; m.shield.visible = false; m.flash.visible = false;
+    m.tag.visible = m.mark.visible = false; m.shield.visible = false; m.flash.visible = false;
     return;
   }
   { const z = f.size || 1; m.group.scale.set(z, (f.crouch ? CROUCH_K : 1) * z, z); }
   m.shield.visible = f.prot;
   m.flash.visible = (f.flashT = (f.flashT || 0) - dt) > 0;
   m.group.visible = true;
+  m.mark.visible = mate(f, player);
   m.tag.visible = mate(f, player) || !smokes.length || !smokeBetween(camera.position, _a.set(f.pos.x, f.pos.y + 1.2, f.pos.z));
   m.group.position.copy(f.pos);
   m.group.rotation.set(0, f.yaw, 0);
@@ -4431,7 +4457,7 @@ let fxLevel = clamp(+(localStorage.getItem('kf-fx2') ?? 1), 0, 2); // 0 off, 1 s
 const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
 const vmPass = new RenderPass(vmScene, vmCamera);
 vmPass.clear = false; vmPass.clearDepth = true;
-const bloomPass = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.5, 0.7, 0.92);
+const bloomPass = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.2, 0.5, 1.05); // a hint of glow around the really bright things only
 // lens pass: chromatic aberration (stronger when hit), radial speed blur, death desaturation, vignette, film grain
 const lensPass = new ShaderPass({
   uniforms: { tDiffuse: { value: null }, uTime, uHit: { value: 0 }, uSpeed: { value: 0 }, uDead: { value: 0 }, uLow: { value: 0 },
