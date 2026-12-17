@@ -1,4 +1,4 @@
-// Relay and referee for Kantenfeuer rooms (Cloudflare Worker + Durable Objects).
+// Relay and referee for Quantenfeuer rooms (Cloudflare Worker + Durable Objects).
 // Room: forwards messages between the browsers in a room, decides who the host is, and reads along as a referee:
 //   it keeps its own health account for every human player and orders deaths the host does not carry out,
 //   checks speed, fire rate, damage and aim statistics, listens to witnesses, and marks cheaters as clowns.
