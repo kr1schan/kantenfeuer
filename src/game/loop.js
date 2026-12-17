@@ -1,7 +1,9 @@
 // The main loop: one simulation step, one frame.
+import { updateBuild } from './build.js';
 import { authority, updateClowns, spawn, net, broadcast, sendHost, running } from './session.js';
 import { player, viewPrev, viewPos, STEP, camera, skyDome, renderer, lensPass, _a, sunFar, vmPass, composer, puffUniforms, aoPass } from '../core.js';
 import { renderReflection, updateStreaks } from '../fx/extras.js';
+import { brOn, updateRoyale, updateZoneFx } from '../modes/royale.js';
 import { updateDrive, updateVehicles, vehState, VSPEC } from './vehicles.js';
 import { updatePlayer, botAI, updatePuppet, animate } from './bots.js';
 import { sfxStep, updateListener } from '../fx/audio.js';
@@ -30,6 +32,7 @@ export function update(dt) {
   if (gs.driving && player.alive) updateDrive(dt); else updatePlayer(dt);
   updateVehicles(dt);
   updateWorld(dt);
+  updateBuild(dt);
   if (player.onGround && !ground0 && vy0 < -7) { gs.camDip = Math.min(0.3, -vy0 * 0.015); sfxStep(0.3); if (tac() && vy0 < -15 && !gs.driving) dealDamage(player, (-vy0 - 15) * 7, false, ''); dustBurst(player.pos.x, player.pos.y + 0.1, player.pos.z, 5, 0.5, 0.9, 0xb8a890, 0.3, 0.7); } // landing dip
   for (const f of fighters) if (f.radarT > 0) f.radarT -= dt;
   for (const f of fighters) {
@@ -53,7 +56,7 @@ export function update(dt) {
     f.prot = f.alive && gs.now < f.protectUntil;
     if (f.dmgT > 0) f.dmgT -= dt;
     if (f.speedT > 0) f.speedT -= dt;
-    if (!f.alive) { if (!opsOn() && (!story.on || storyMayRespawn(f))) { f.respawnT -= dt; if (f.respawnT <= 0) spawn(f); } }
+    if (!f.alive) { if (!opsOn() && !brOn() && (!story.on || storyMayRespawn(f))) { f.respawnT -= dt; if (f.respawnT <= 0) spawn(f); } }
     else if (!tac() && f.hp < 100 && gs.now - f.lastHitT > 4) f.hp = Math.min(100, f.hp + 22 * dt); // only the arcade game heals by itself
   }
   gs.gunHeat = Math.max(0, (gs.gunHeat || 0) - dt * 0.35);
@@ -85,7 +88,8 @@ export function update(dt) {
     if (gs.mode === 'host') broadcast(snapshot());
     else if (player.alive) sendHost({ t: 's', q: player.spawnSeq, p: [r2(player.pos.x), r2(player.pos.y), r2(player.pos.z), r2(player.yaw), player.crouch ? 1 : 0, r2(gs.pitch)], v: gs.driving ? (gs.gunner ? [] : [...vehState(gs.driving), gs.driving.air ? 1 : 0]) : undefined });
   }
-  if (authority()) updateOps(dt);
+  if (authority()) { updateOps(dt); updateRoyale(dt); }
+  updateZoneFx(dt);
   if (story.on) storyUpdate(dt);
   else if (authority() && !opsOn() && (gs.timeLeft <= 0 || (conqOn() && Math.max(conq.score[0], conq.score[1]) >= conq.goal))) endMatch();
 }

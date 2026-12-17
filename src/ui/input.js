@@ -6,9 +6,9 @@ import { gs } from '../state.js';
 
 export const keys = {};
 // ---- key bindings: every action has one key the player may change (page "Steuerung"); arrows and left Shift always work as well
-export const BIND_DEF = { fwd: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', jump: 'Space', crouch: 'KeyC', use: 'KeyE', reload: 'KeyR', nade: 'KeyG', smoke: 'KeyQ', flash: 'KeyF', bandage: 'KeyB', board: 'Tab', chat: 'Enter' };
-const BIND_NAME = { fwd: 'Vorwärts', back: 'Rückwärts', left: 'Links', right: 'Rechts', jump: 'Springen · halten: Bunnyhop', crouch: 'Ducken', use: 'Ein- und Aussteigen', reload: 'Nachladen', nade: 'Granate', smoke: 'Rauch', flash: 'Blendgranate', bandage: 'Verbinden (Taktik)', board: 'Punktestand', chat: 'Chat' };
-const BIND_GROUPS = [['Bewegen', ['fwd', 'back', 'left', 'right', 'jump', 'crouch', 'use']], ['Kämpfen', ['reload', 'nade', 'smoke', 'flash', 'bandage']], ['Sonstiges', ['board', 'chat']]];
+export const BIND_DEF = { fwd: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', jump: 'Space', crouch: 'KeyC', use: 'KeyE', reload: 'KeyR', nade: 'KeyG', smoke: 'KeyQ', flash: 'KeyF', bandage: 'KeyB', build: 'KeyV', board: 'Tab', chat: 'Enter' };
+const BIND_NAME = { fwd: 'Vorwärts', back: 'Rückwärts', left: 'Links', right: 'Rechts', jump: 'Springen · halten: Bunnyhop', crouch: 'Ducken', use: 'Ein- und Aussteigen', reload: 'Nachladen', nade: 'Granate', smoke: 'Rauch', flash: 'Blendgranate', bandage: 'Verbinden (Taktik)', build: 'Baumodus an/aus', board: 'Punktestand', chat: 'Chat' };
+const BIND_GROUPS = [['Bewegen', ['fwd', 'back', 'left', 'right', 'jump', 'crouch', 'use']], ['Kämpfen', ['reload', 'nade', 'smoke', 'flash', 'bandage', 'build']], ['Sonstiges', ['board', 'chat']]];
 export const held = (a) => !!keys[bind[a]];
 const KEY_LABEL = { Space: 'Leertaste', Enter: 'Enter', Tab: 'Tab', ShiftLeft: 'Shift links', ShiftRight: 'Shift rechts', ControlLeft: 'Strg links', ControlRight: 'Strg rechts', AltLeft: 'Alt links', AltRight: 'Alt rechts', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Backspace: 'Rücktaste', CapsLock: 'Feststelltaste', Comma: ',', Period: '.', Minus: '-', Slash: '/', Semicolon: ';', Quote: "'", BracketLeft: '[', BracketRight: ']', Backquote: '^', Backslash: '#', IntlBackslash: '<' };
 const keyLabel = (code) => KEY_LABEL[code] || code.replace(/^Key/, '').replace(/^Digit/, '').replace(/^Numpad/, 'Num ');

@@ -1,4 +1,5 @@
 // Game flow: rounds, bots count, arena size, menu states.
+import { resetRoyale } from '../modes/royale.js';
 import { $, newSeed, DEBUG } from '../util.js';
 import { cleanName, fighters, assignTeams, MODES, tdm, refreshLooks, MODE_NAME, esc, TEAM_COL, TEAM_NAME } from './fighters.js';
 import { story, coop, storyResult } from '../modes/campaign.js';
@@ -63,6 +64,7 @@ export function setBots(level, who) { // authority only
 export function setMode(m, who) { // authority only
   if (!MODES.includes(m) || m === gs.gameMode) return;
   gs.gameMode = m;
+  if (m === 'br') gs.mapKind = 'land'; // the zone needs room
   showMode();
   if (gs.state === 'ended') { assignTeams(); if (!tdm()) refreshLooks(); broadcast({ t: 'cfg', mode: gs.gameMode, tac: gs.tactical }); sendRoster(); setState('ended'); } // waiting room: just note it
   else resetMatch();
@@ -106,6 +108,7 @@ export function resetMatch(seed = newSeed(), size = sizeFor()) { // authority on
   ops.wins[0] = ops.wins[1] = 0; ops.over = 0;
   resetStats();
   buildMap(seed, size); // a fresh map every round, sized for the players
+  resetRoyale();
   updateBotCount();
   assignTeams();
   if (!tdm()) refreshLooks();
@@ -139,7 +142,7 @@ export function setState(s) {
     $('tips').classList.remove('hidden');
     setTimeout(() => $('tips').classList.add('hidden'), 10000);
   }
-  if (s === 'menu') { $('mtitle').textContent = 'KANTENFEUER'; $('msub').textContent = subTitle(); }
+  if (s === 'menu') { $('mtitle').textContent = 'QUANTENFEUER'; $('msub').textContent = subTitle(); }
   if (s === 'paused') {
     $('mtitle').textContent = mp ? 'MENÜ' : 'PAUSE';
     $('msub').textContent = story.on ? `Mission ${story.i + 1} · ${story.m.title} – ${story.m.brief}` : mp ? 'Achtung · Die Runde läuft weiter' : 'Die Runde ist angehalten';

@@ -12,6 +12,7 @@ import { rayWorld } from '../world/physics.js';
 import { fighters, TEAM_NAME } from '../game/fighters.js';
 import { buildMap } from '../world/mapgen.js';
 import { gs } from '../state.js';
+import { brOn, brStart } from './royale.js';
 
 export const opsOn = () => gs.gameMode === 'ops'; // "Einsatz": rounds without respawn, always tactical
 // "Einsatz": rounds without respawn, always tactical
@@ -23,7 +24,7 @@ let deadFor = 0;
 export const hasItem = (f, i) => tac() && f.item === i;
 export const BAND = () => (tal(2, 2) ? 1.6 : 2.4);
 export function equip() { // called when the local player spawns
-  gs.slots = tac() ? [loadout.prim, loadout.side, 3] : ARCADE_SLOTS;
+  gs.slots = tac() ? [loadout.prim, loadout.side, 3] : brOn() ? brStart() : ARCADE_SLOTS;
   gs.charge = 0; player.tough = tal(2, 3);
   if (!gs.slots.includes(gs.cur)) gs.cur = gs.slots[0];
   if (tac()) gs.cur = gs.slots[0];
@@ -108,6 +109,6 @@ export function updateOps(dt) { // authority only
   ops.over = 4.5;
 }
 export function spectated() { // whom a fallen player watches in "Einsatz"
-  if (player.alive || !opsOn() || deadFor < 1.4) return null;
+  if (player.alive || (!opsOn() && !brOn()) || deadFor < 1.4) return null;
   return fighters.find((f) => f !== player && f.alive && f.active && f.team === player.team && !f.inVeh) || fighters.find((f) => f !== player && f.alive && f.active && !f.inVeh) || null;
 }

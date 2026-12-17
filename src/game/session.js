@@ -1,4 +1,6 @@
 // Session rules: damage, kills, announcer, profile, locker, clowns.
+import { perk, earn } from '../shop.js';
+import { brOn, brGrant } from '../modes/royale.js';
 import { fighters, tdm, mate, TEAM_COL, esc, refreshLooks } from './fighters.js';
 import { groundH } from '../world/world.js';
 import { WEAPONS, special, SHOT_FX } from './weapons.js';
@@ -156,6 +158,7 @@ function callOut(attacker, target) { // every browser keeps count for everybody,
 }
 export function onKill(attacker, target, head) {
   target.alive = false; target.deadT = 0;
+  if (attacker === player && target !== player) { earn(10); if (brOn()) brGrant(); } // Quanten for the shop; in the Battle Royale also what the fallen carried
   callOut(attacker, target);
   if (story.on) storyKill(attacker, target);
   const tag = (f) => `<b${f.isPlayer ? ' class="me"' : ''}${tdm() ? ` style="color:${hex(TEAM_COL[f.team])}"` : ''}>${f.clown ? '🤡 ' : ''}${esc(f.name)}</b>`;
@@ -220,7 +223,7 @@ const LEGENDS = [['Falkenauge', 'Streuung −25 %'], ['Geisterlader', 'Nachladen
 const talentSum = () => gs.talents[0] + gs.talents[1] + gs.talents[2];
 export const tal = (branch, tier) => gs.talents[branch] >= tier && talentSum() <= levelOf(profile.xp) - 1;
 export const leg = (i) => gs.legend === i && profile.items.includes(i);
-export const reloadK = () => (tal(1, 1) ? 0.88 : 1) * (leg(1) ? 0.8 : 1) * (leg(6) && gs.rushT > 0 ? 0.8 : 1);
+export const reloadK = () => (perk('reload') ? 0.6 : 1) * (tal(1, 1) ? 0.88 : 1) * (leg(1) ? 0.8 : 1) * (leg(6) && gs.rushT > 0 ? 0.8 : 1);
 export const recoilK = () => (tal(0, 2) ? 0.75 : 1) * (leg(4) ? 0.65 : 1);
 export const moveK = () => (tal(1, 3) ? 1.05 : 1) * (leg(2) ? 1.06 : 1) * (leg(6) && gs.rushT > 0 ? 1.15 : 1);
 export const LOOK_KINDS = [['skin', 'lskin'], ['hat', 'lhat'], ['cape', 'lcape']];

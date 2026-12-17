@@ -1,4 +1,5 @@
 // The local player, the bots and the puppets of remote players.
+import { brOn, zone, zoneOut } from '../modes/royale.js';
 import { player, bind, STEP, viewPrev, _a, _b, SHOW_ZONES, camera, _o } from '../core.js';
 import { held, keys } from '../ui/input.js';
 import { collides, H, stepFighter, hasLOS, CROUCH_K, zonesFor, ZONE_NAMES, viewFrustum, _sph } from '../world/physics.js';
@@ -46,7 +47,8 @@ function newGoal(b) {
   for (let i = 0; i < 6; i++) {
     let near = null, sp = 14;
     const r = Math.random(), foes = enemiesOf(b);
-    if (conqOn() && r < 0.75) { const open = conq.pts.filter((p) => p.own !== b.team); near = (open.length ? open : conq.pts)[(Math.random() * (open.length || conq.pts.length)) | 0]; sp = near.r * 0.6; }
+    if (brOn() && zoneOut(b.pos.x, b.pos.z, 0.85)) { near = zone; sp = zone.r * 0.4; } // get back inside
+    else if (conqOn() && r < 0.75) { const open = conq.pts.filter((p) => p.own !== b.team); near = (open.length ? open : conq.pts)[(Math.random() * (open.length || conq.pts.length)) | 0]; sp = near.r * 0.6; }
     else if (b.story === 'ally' && r < 0.6) { // allies stay close to the people they fight for
       const humans = fighters.filter((f) => f.kind !== 'bot' && f.active && f.alive);
       if (humans.length) { near = humans[(Math.random() * humans.length) | 0].pos; sp = 7; }

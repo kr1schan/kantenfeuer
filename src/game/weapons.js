@@ -1,4 +1,5 @@
 // Weapons, projectiles, explosions and the first-person weapon models.
+import { perk } from '../shop.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { player, ammo, mags, _d, camera, _a, _b, _o, knifeMats, nadeMats, boomLights, guns } from '../core.js';
@@ -630,7 +631,7 @@ export function updateWeapon(dt) {
   const w = WEAPONS[gs.cur];
   gs.fireCd -= dt; switchT -= dt; gs.nadeCd -= dt;
   if (!tac()) { // only the arcade game hands out new grenades
-    if (gs.nades < 2 && (nadeRegen -= dt * (tal(2, 1) ? 1.4 : 1) * (leg(3) ? 2 : 1)) <= 0) { gs.nades++; nadeRegen = 14; }
+    if (gs.nades < (perk('nades') ? 4 : 2) && (nadeRegen -= dt * (perk('nades') ? 1.6 : 1) * (tal(2, 1) ? 1.4 : 1) * (leg(3) ? 2 : 1)) <= 0) { gs.nades++; nadeRegen = 14; }
     for (const k of ['s', 'f']) if (special[k] < 1 && (special[k + 'T'] -= dt * (tal(2, 2) ? 1.4 : 1)) <= 0) special[k] = 1;
   }
   if (gs.reloadT > 0) { gs.reloadT -= dt; if (gs.reloadT <= 0) { ammo[gs.cur] = w.mag; if (tac() && !w.melee) mags[gs.cur]--; } } // a half-empty magazine is thrown away

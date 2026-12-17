@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Kantenfeuer</title>
+<title>Quantenfeuer</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M4 0h22l6 6v22l-4 4H6l-6-6V4z' fill='%23ff7a59'/%3E%3Cpath d='M10 7h4v7l6-7h5l-7 8 7 10h-5l-5-7-1 1v6h-4z' fill='%231a0d0a'/%3E%3C/svg%3E">
 <style>
   :root {
@@ -33,6 +33,16 @@
   #crosshair .u { width: 2px; height: 8px; left: -1px; bottom: var(--gap); }
   #crosshair .d { width: 2px; height: 8px; left: -1px; top: var(--gap); }
   #crosshair .c { width: 2px; height: 2px; left: -1px; top: -1px; }
+  #zone { position: absolute; left: 50%; top: 74px; transform: translateX(-50%); font-size: 15px; font-weight: 700; letter-spacing: .12em; color: #ffd27a; text-shadow: 0 1px 0 #000; white-space: nowrap; }
+  #zone.out { color: #ff5c38; animation: zoneblink .5s steps(2) infinite; }
+  @keyframes zoneblink { 50% { opacity: .35; } }
+  #buildbar { position: absolute; left: 50%; bottom: 118px; transform: translateX(-50%); font-size: 14px; font-weight: 700; letter-spacing: .08em; color: #5ee0d0; text-shadow: 0 1px 0 #000; white-space: nowrap; background: rgba(18, 15, 40, .7); padding: 3px 12px 4px; }
+  #buildbar:empty { display: none; }
+  .shophead { display: flex; align-items: center; justify-content: space-between; margin: 6px 0 12px; }
+  .shophead b { font-size: 26px; color: #ffd23c; letter-spacing: .06em; }
+  .shopitem { display: grid; grid-template-columns: 190px 1fr auto; gap: 12px; align-items: center; padding: 9px 0; border-top: 1px solid rgba(255, 255, 255, .1); }
+  .shopitem b { font-size: 18px; } .shopitem span { color: var(--dim); font-size: 15px; }
+  .shopitem button { min-width: 130px; } .shopitem.own b { color: #5ee0d0; }
   #vaim, #vbomb { position: absolute; left: 0; top: 0; width: 0; height: 0; display: none; pointer-events: none; }
   #vaim::before { content: ""; position: absolute; left: -17px; top: -17px; width: 30px; height: 30px; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .55), inset 0 0 0 1px rgba(0, 0, 0, .55); clip-path: polygon(0 0, 35% 0, 35% 100%, 65% 100%, 65% 0, 100% 0, 100% 35%, 0 35%, 0 65%, 100% 65%, 100% 100%, 0 100%); }
   #vaim.ok::before { border-color: var(--accent); }
@@ -460,6 +470,8 @@
     <div class="side r"><b id="leadscore">0</b><span id="leadname"></span></div>
   </div>
   <div id="announce"></div>
+  <div id="zone"></div>
+  <div id="buildbar"></div>
   <div id="conq" class="hidden"></div>
   <div id="objective" class="hidden"></div>
   <div id="spec"></div>
@@ -488,7 +500,7 @@
 <div id="menu">
   <div class="shell">
     <header>
-      <div class="brand"><i class="edge"></i><h1 id="mtitle">KANTENFEUER</h1></div>
+      <div class="brand"><i class="edge"></i><h1 id="mtitle">QUANTENFEUER</h1></div>
       <p id="msub">Arena-Shooter · Jede Runde eine neue Karte</p>
     </header>
 
@@ -498,6 +510,7 @@
       <button data-t="story" role="tab"><b>Story</b><small id="tabstorysub">Operation Kantenbruch</small></button>
       <button data-t="locker" id="tablocker" role="tab"><b>Spind</b><small>Figur, Hut und Umhang</small></button>
       <button data-t="profile" id="tabprofile" role="tab"><b>Profil</b><small id="tabprofilesub">Talente und Gegenstände</small></button>
+      <button data-t="shop" role="tab"><b>Pay2Win</b><small>Vorteile gegen Quanten</small></button>
       <button data-t="settings" role="tab"><b>Optionen</b><small>Bild, Ton und Maus</small></button>
       <button data-t="keys" role="tab"><b>Steuerung</b><small>Alle Tasten</small></button>
     </nav>
@@ -533,7 +546,7 @@
           <summary><span class="lbl">Spieleinstellungen</span><b id="setupsum"></b><i class="chev">ändern</i></summary>
           <p class="lbl phelp">Gilt für Solo und deinen eigenen Raum.</p>
           <div class="rows">
-            <span class="lbl">Modus</span><div class="seg" id="mode"><button data-m="ffa">Jeder gegen jeden</button><button data-m="tdm">Team-Deathmatch</button><button data-m="conq">Eroberung</button><button data-m="ops">Einsatz</button></div>
+            <span class="lbl">Modus</span><div class="seg" id="mode"><button data-m="ffa">Jeder gegen jeden</button><button data-m="tdm">Team-Deathmatch</button><button data-m="conq">Eroberung</button><button data-m="ops">Einsatz</button><button data-m="br">Battle Royale</button></div>
             <span class="lbl">Karte</span><div class="seg maps" id="kind"></div>
             <span class="lbl">Regeln</span><div class="seg two" id="rules"><button data-v="0"><b>Arcade</b><small>alle Waffen, Heilung, Loot</small></button><button data-v="1"><b>Taktik</b><small>Ausrüstung wählen, Wunden verbinden</small></button></div>
             <span class="lbl">Bots</span><div class="seg" id="diff"><button data-d="0">Aus</button><button data-d="0.6">Leicht</button><button data-d="1">Normal</button><button data-d="1.45">Schwer</button></div>
@@ -561,7 +574,7 @@
         <div class="card">
           <span class="lbl cardhead">Runde – Änderungen gelten für alle im Raum</span>
           <div class="rows">
-            <span class="lbl" title="Im laufenden Spiel startet ein Wechsel neu">Modus</span><div class="seg" id="smode"><button data-m="ffa">Jeder gegen jeden</button><button data-m="tdm">Team-Deathmatch</button><button data-m="conq">Eroberung</button><button data-m="ops">Einsatz</button></div>
+            <span class="lbl" title="Im laufenden Spiel startet ein Wechsel neu">Modus</span><div class="seg" id="smode"><button data-m="ffa">Jeder gegen jeden</button><button data-m="tdm">Team-Deathmatch</button><button data-m="conq">Eroberung</button><button data-m="ops">Einsatz</button><button data-m="br">Battle Royale</button></div>
             <span class="lbl" title="Abstimmung über die Karte der nächsten Runde">Nächste Karte</span><div class="seg maps" id="skind"></div>
             <span class="lbl" title="„Einsatz“ spielt immer taktisch">Regeln</span><div class="seg" id="srules"><button data-v="0">Arcade</button><button data-v="1">Taktik</button></div>
             <span class="lbl">Bots</span><div class="seg" id="sdiff"><button data-d="0">Aus</button><button data-d="0.6">Leicht</button><button data-d="1">Normal</button><button data-d="1.45">Schwer</button></div>
@@ -625,6 +638,14 @@
           <div class="set"><span class="lbl">Schatten</span><div class="seg" id="shadow"><button data-v="1">An</button><button data-v="0">Aus</button></div></div>
           <div class="set"><span class="lbl">Grafik-Effekte</span><div class="seg" id="fx"><button data-v="0">Aus</button><button data-v="1">Standard</button><button data-v="2">Mit AO</button></div></div>
         </div>
+      </div>
+    </div>
+
+    <!-- ---------------------------------------------------- Pay2Win -->
+    <div class="tab hidden" data-tab="shop">
+      <div class="card"><p class="lbl phelp">Quanten gibt es für jeden Abschuss (10), für einen Sieg im Battle Royale (200) und einmal am Tag geschenkt. Echtes Geld nimmt dieser Laden nicht.</p>
+        <div class="shophead"><b id="shopcoins"></b><button id="shopgift" class="ghost"></button></div>
+        <div id="shoplist"></div>
       </div>
     </div>
 

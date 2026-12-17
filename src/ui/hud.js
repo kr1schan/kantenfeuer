@@ -1,4 +1,5 @@
 // HUD, scoreboard, radar.
+import { perk } from '../shop.js';
 import { fighters, tdm, TEAM_COL, esc, teamScore, TEAM_NAME, mate } from '../game/fighters.js';
 import { player, radar, rctx, ammo, mags, camera } from '../core.js';
 import { stat, net, announce, dmgInds } from '../game/session.js';
@@ -10,6 +11,7 @@ import { vehicles, nearVehicle, VSPEC } from '../game/vehicles.js';
 import { loot, buffs } from '../game/loot.js';
 import { tac, opsOn, ops, BAND, spectated } from '../modes/tactical.js';
 import { tone } from '../fx/audio.js';
+import { brOn, zone } from '../modes/royale.js';
 import { gs } from '../state.js';
 
 export const ranked = () => fighters.filter((f) => f.active).sort((a, b) => b.score - a.score || a.deaths - b.deaths);
@@ -60,13 +62,14 @@ function drawRadar() {
   rctx.fillStyle = 'rgba(13,11,28,0.62)'; rctx.fillRect(0, 0, R * 2, R * 2);
   rctx.translate(R, R); rctx.rotate(player.yaw); rctx.scale(sc, sc); rctx.translate(-player.pos.x, -player.pos.z);
   rctx.drawImage(mapCv, -gs.S - 1, -gs.S - 1, gs.S * 2 + 2, gs.S * 2 + 2);
+  if (brOn() && zone.r < 900) { rctx.strokeStyle = '#ff5c38'; rctx.lineWidth = 1.6 / sc; rctx.beginPath(); rctx.arc(zone.x, zone.z, zone.r, 0, Math.PI * 2); rctx.stroke(); }
   if (conqOn()) for (const p of conq.pts) { rctx.fillStyle = p.own < 0 ? '#dddddd' : hex(TEAM_COL[p.own]); rctx.globalAlpha = 0.5; rctx.beginPath(); rctx.arc(p.x, p.z, p.r, 0, Math.PI * 2); rctx.fill(); rctx.globalAlpha = 1; }
   for (const v of vehicles) if (v.alive) { rctx.fillStyle = v === gs.driving ? '#ffffff' : tdm() ? hex(TEAM_COL[v.driver ? v.driver.team : v.team]) : '#cfd3dc'; const q = v.kind === 'bike' ? 3 : v.kind === 'plane' ? 6 : 4; rctx.fillRect(v.pos.x - q / 2, v.pos.z - q / 2, q, q); }
   for (const b of loot) if (b.active && !b.off && !tac()) { rctx.fillStyle = b.rich ? '#c77dff' : '#ffd27a'; rctx.fillRect(b.x - 0.9, b.z - 0.9, 1.8, 1.8); }
   for (const f of fighters) { // enemies show up when they are close or have just fired
     if (f === player || !f.active || !f.alive) continue;
     const friend = mate(f, player), near = Math.hypot(f.pos.x - player.pos.x, f.pos.z - player.pos.z) < 10;
-    const a = friend || (near && !tac()) ? 1 : clamp(f.radarT, 0, 1); // team mates are always on the radar; tactical: enemies only when they fire
+    const a = friend || (near && !tac()) || perk('xray') ? 1 : clamp(f.radarT, 0, 1); // team mates are always on the radar; tactical: enemies only when they fire
     if (a <= 0) continue;
     rctx.globalAlpha = a; rctx.fillStyle = friend ? hex(TEAM_COL[f.team]) : '#ff5a4a';
     rctx.beginPath(); rctx.arc(f.pos.x, f.pos.z, 1.5, 0, Math.PI * 2); rctx.fill();

@@ -1,4 +1,5 @@
 // Loot boxes and destructible boxes.
+import { addBuilt, digTrench, resetDigging } from './build.js';
 import * as THREE from 'three';
 import { lootBoxGeo, _a, player, ammo, bots, puffs } from '../core.js';
 import { fits, boxes, tintBox, seatBox } from '../world/world.js';
@@ -14,6 +15,7 @@ import { buildNav } from '../world/nav.js';
 import { drawMap } from '../ui/hud.js';
 import { setupVehicles } from './vehicles.js';
 import { buildWater } from '../fx/extras.js';
+import { brOn, brGrant } from '../modes/royale.js';
 import { setupConq } from '../modes/conquest.js';
 import { gs } from '../state.js';
 
@@ -69,6 +71,7 @@ export function lootFx(m) { // presentation + effects that live on the opener's 
   setTimeout(() => row.remove(), 5000);
   while ($('feed').children.length > 5) $('feed').lastChild.remove();
   if (f !== player) return;
+  if (brOn()) brGrant();
   banner(`Lootbox · ${tier[0]}`, def[0], def[2]);
   if (profile.ok) fetch(`${RELAY.replace(/^ws/, 'http')}/api/find?pid=${PID}`).then((r) => (r.ok ? r.json() : null)).then((m) => { if (m && m.find >= 100) setTimeout(() => onXp(m), 1800); else if (m) setProfile(m); }).catch(() => {}); // the server rolls whether the box also held a piece of clothing
   if (m.k === 'ammo') { for (let i = 0; i < WEAPONS.length; i++) ammo[i] = WEAPONS[i].mag; gs.nades = 2; special.s = special.f = 1; gs.reloadT = 0; }
@@ -122,10 +125,12 @@ export function boxDamage(i, dmg, p) { // authority only
 }
 // one change to the world, the same on every machine and in the same order: [box] destroys it, [box, x0, y0, z0, x1, y1, z1] cuts a hole
 export function worldOp(op, quiet = false, remote = false) {
-  if (!Array.isArray(op) || !Number.isInteger(op[0]) || !(op.length === 1 || (op.length === 7 && op.every(Number.isFinite)))) return;
+  const nums = Array.isArray(op) && op.slice(1).every(Number.isFinite), built = nums && op[0] === 'a' && op.length === 6, trench = nums && op[0] === 't' && op.length === 4; // ['a', piece, x, y, z, axis] builds, ['t', x, z, axis] digs
+  if (!built && !trench && (!Array.isArray(op) || !Number.isInteger(op[0]) || !(op.length === 1 || (op.length === 7 && nums)))) return;
   gs.worldOps.push(op);
   if (!remote) broadcast({ t: 'wop', o: op });
-  if (op.length === 1) destroyBox(op[0], quiet); else cutBox(op[0], op.slice(1), quiet);
+  if (built) addBuilt(op[1], op[2], op[3], op[4], op[5], quiet); else if (trench) digTrench(op[1], op[2], op[3], quiet);
+  else if (op.length === 1) destroyBox(op[0], quiet); else cutBox(op[0], op.slice(1), quiet);
 }
 function rubble(min, max, color, quiet, loud = 1) {
   if (quiet) return;
@@ -216,7 +221,7 @@ export function updateWorld(dt) { // lights, roofs, routes and the map follow a 
 }
 export function onMapBuilt() { // called by buildMap once the world exists
   gs.worldOps = []; gs.worldDirty = false; gs.baseBoxes = boxes.length;
-  buildWater();
+  buildWater(); resetDigging();
   for (const b of boxes) b.hp0 = b.hp;
   drawMap();
   setupLoot();

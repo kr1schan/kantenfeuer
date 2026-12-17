@@ -1,10 +1,12 @@
 // Multiplayer over the relay server: host, clients, snapshots, witnesses.
+import { placeBuild } from '../game/build.js';
 import { r2, tdm, fighters, addRemote, cleanName, assignTeams, refreshLooks, removeRemote, MODES, MODE_NAME } from '../game/fighters.js';
 import { running, broadcast, sendTo, net, fighterById, spawn, announce, damage, shotFx, resetStats, placeAt, hurtFx, onKill, onXp, slay, SHAME, setClown, sendHost, wornLook, RELAY, PID } from '../game/session.js';
 import { opsOn, ops, setRules, applyRules, roundFx } from '../modes/tactical.js';
 import { conqOn, conq, capFx, resetConq } from '../modes/conquest.js';
 import { vehicles, vehState, seat, unseat, vehicleDamage, startDriving, stopDriving, vdesFx } from '../game/vehicles.js';
 import { loot, boxDamage, worldOp, lootFx } from '../game/loot.js';
+import { brOn, zone, zoneSet } from '../modes/royale.js';
 import { story, storyState, coop, storyOpts, storyContinue, storySetup, storyHud, storySync, playCut, missionCut, cutEnd, storyEnd } from '../modes/campaign.js';
 import { player, _o, _d, bots, LOBBY } from '../core.js';
 import { setState, updateBotCount, maybeResize, setBots, setMode, showBots, showMode, myName, setStatus, lock, resizeArena, sizeFor, resetMatch, previewMap } from '../game/flow.js';
@@ -21,7 +23,7 @@ import { MISSIONS } from '../story.js';
 import { refreshWeaponHud } from '../ui/hud.js';
 import { gs } from '../state.js';
 
-export const snapshot = () => ({ t: 'snap', time: r2(gs.timeLeft), tm: tdm() ? 1 : 0, run: running() ? 1 : 0, o: opsOn() ? [ops.wins[0], ops.wins[1]] : undefined, c: conqOn() ? [Math.floor(conq.score[0]), Math.floor(conq.score[1]), ...conq.pts.flatMap((p) => [p.own, r2(p.prog)])] : undefined, v: vehicles.map((v) => [v.id, ...vehState(v), Math.ceil(v.hp), v.alive ? 1 : 0, v.driver ? v.driver.id : '', v.air ? 1 : 0, v.gunner ? v.gunner.id : '']), l: loot.map((b) => (b.active ? 1 : 0)).join(''), st: story.on ? storyState() : undefined,
+export const snapshot = () => ({ t: 'snap', time: r2(gs.timeLeft), tm: tdm() ? 1 : 0, run: running() ? 1 : 0, o: opsOn() ? [ops.wins[0], ops.wins[1]] : undefined, z: brOn() ? [r2(zone.x), r2(zone.z), r2(zone.r)] : undefined, c: conqOn() ? [Math.floor(conq.score[0]), Math.floor(conq.score[1]), ...conq.pts.flatMap((p) => [p.own, r2(p.prog)])] : undefined, v: vehicles.map((v) => [v.id, ...vehState(v), Math.ceil(v.hp), v.alive ? 1 : 0, v.driver ? v.driver.id : '', v.air ? 1 : 0, v.gunner ? v.gunner.id : '']), l: loot.map((b) => (b.active ? 1 : 0)).join(''), st: story.on ? storyState() : undefined,
   f: fighters.filter((f) => f.active).map((f) => [f.id, r2(f.pos.x), r2(f.pos.y), r2(f.pos.z), r2(f.yaw), Math.ceil(f.hp), f.alive ? 1 : 0, f.kills, f.deaths, f.score, f.prot ? 1 : 0, f.team, f.crouch ? 1 : 0, f.item ?? -1, (f.bleed ? 1 : 0) | (f.legHit ? 2 : 0), f.spawnSeq, r2(f === player ? gs.pitch : f.pitch || 0)]) });
 export const sendRoster = () => { broadcast({ t: 'roster', players: fighters.filter((f) => f.kind !== 'bot').map((f) => [f.id, f.name, f.team, f.cos || [0, -1, -1]]) }); if (gs.state === 'ended') setState('ended'); };
 const PROJ_KINDS = ['k', 'g', 's', 'f', 't', 'b', 'r', 'p', 'u'];
@@ -82,7 +84,7 @@ function hostOnData(from, m) {
     updateBotCount();
     assignTeams();
     sendRoster(); // after the teams are settled, so the waiting room shows them right
-    if (gs.state !== 'ended' && !opsOn()) spawn(nf); // in "Einsatz" newcomers watch until the next round
+    if (gs.state !== 'ended' && !opsOn() && !brOn()) spawn(nf); // in "Einsatz" newcomers watch until the next round
     announce(`${nf.name} ist beigetreten`);
     maybeResize();
     return;
@@ -127,6 +129,7 @@ function hostOnData(from, m) {
     const v = vehicles.find((x) => x.id === m.v);
     if (v) vehicleDamage(v, f, v.driver === f ? m.dmg : clamp(m.dmg, 0, 450)); // only the driver may wreck their own vehicle outright
   }
+  else if (m.t === 'build') placeBuild(f, m.b);
   else if (m.t === 'bhit' && Number.isInteger(m.i) && Number.isFinite(m.d)) boxDamage(m.i, clamp(m.d, 0, 700), Array.isArray(m.p) && m.p.length === 3 && m.p.every(Number.isFinite) ? m.p : undefined);
 }
 function hostOnClose(id) {
@@ -182,6 +185,7 @@ function clientOnData(m) {
       gs.timeLeft = m.time;
       if (typeof m.l === 'string') for (let i = 0; i < loot.length; i++) loot[i].active = m.l[i] === '1';
       if (Array.isArray(m.st) && story.on) storySync(m.st);
+      if (Array.isArray(m.z) && m.z.length === 3 && m.z.every(Number.isFinite)) zoneSet(m.z);
       if (Array.isArray(m.o)) { ops.wins[0] = m.o[0] | 0; ops.wins[1] = m.o[1] | 0; }
       if (Array.isArray(m.c)) { conq.score[0] = m.c[0]; conq.score[1] = m.c[1]; conq.pts.forEach((p, i) => { p.own = m.c[2 + i * 2]; p.prog = m.c[3 + i * 2]; }); }
       if (Array.isArray(m.v)) {

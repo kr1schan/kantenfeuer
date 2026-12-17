@@ -1,6 +1,9 @@
 // The composition root. Everything here runs once, top to bottom, when the game loads: it creates the renderer, the scene and the
 // shared objects, wires up input and menu, and starts the loop. The order matters, which is why this part is one file;
 // everything that is only called later lives in the modules next to it.
+import { toggleBuild, pickPiece, buildClick } from './game/build.js';
+import { perk, onPerks, buy, gift, drawShop, earn, coins } from './shop.js';
+import { zone } from './modes/royale.js';
 import { DEBUG, $, clamp, rand, V3, newSeed } from './util.js';
 import * as THREE from 'three';
 import { pxRatio, scene, vmScene, vmSun, resize, uTime, hemi, sun, vmCamera, uCloud, CLOUD_GLSL, withClouds, REFL } from './render/renderer.js';
@@ -689,6 +692,8 @@ addEventListener('keydown', (e) => {
   if (e.code === bind.reload) startReload();
   if (e.code === bind.use && !e.repeat) useVehicle();
   if (gs.driving) return; // the hand weapons stay holstered in a vehicle
+  if (e.code === bind.build && !e.repeat) toggleBuild();
+  if (gs.build && e.code.startsWith('Digit')) { pickPiece(+e.code[5] - 1); return; }
   if (e.code === bind.nade && !e.repeat) throwNade();
   if (e.code === bind.smoke && !e.repeat) throwSpecial('s');
   if (e.code === bind.flash && !e.repeat) throwSpecial('f');
@@ -704,6 +709,7 @@ addEventListener('mousemove', (e) => {
 });
 addEventListener('mousedown', (e) => {
   if (gs.state !== 'playing' || !locked()) return;
+  if (gs.build) { if (e.button === 0) buildClick(); else if (e.button === 2) toggleBuild(false); return; } // the trowel instead of the trigger
   if (e.button === 0) { input.fire = true; input.fresh = true; }
   if (e.button === 2) { input.ads = true; input.adsFresh = true; }
 });
@@ -713,6 +719,7 @@ addEventListener('mouseup', (e) => {
 });
 addEventListener('contextmenu', (e) => e.preventDefault());
 addEventListener('wheel', (e) => {
+  if (gs.state === 'playing' && gs.build) return pickPiece(gs.buildK + (e.deltaY > 0 ? 1 : -1));
   if (gs.state === 'playing' && !gs.driving) selectWeapon(gs.slots[(Math.max(gs.slots.indexOf(gs.cur), 0) + (e.deltaY > 0 ? 1 : gs.slots.length - 1)) % gs.slots.length]);
 }, { passive: true });
 
@@ -800,6 +807,16 @@ nextTip();
 LOOK_KINDS.forEach(([, el], k) => $(el).addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b || b.disabled) return; gs.myLook[k] = +b.dataset.i; localStorage.setItem('kf-look', JSON.stringify(gs.myLook)); drawLocker(); applyLook(); }));
 drawLocker();
 showTab('play');
+// ---- the shop: what is bought takes effect at once
+const MAG0 = WEAPONS.map((w) => w.mag), GOLD0 = {};
+onPerks(() => {
+  WEAPONS.forEach((w, i) => { if (!w.melee && MAG0[i] > 1) w.mag = Math.round(MAG0[i] * (perk('mag') ? 1.5 : 1)); });
+  for (const k of ['gm', 'po', 'st', 'ol']) { GOLD0[k] ??= [GUN_MAT[k].color.getHex(), GUN_MAT[k].metalness, GUN_MAT[k].roughness]; GUN_MAT[k].color.setHex(perk('gold') ? (k === 'st' ? 0xb8862a : 0xf0c040) : GOLD0[k][0]); GUN_MAT[k].metalness = perk('gold') ? 0.9 : GOLD0[k][1]; GUN_MAT[k].roughness = perk('gold') ? 0.28 : GOLD0[k][2]; }
+  refreshWeaponHud();
+});
+$('shoplist').addEventListener('click', (e) => { const id = e.target.dataset.id; if (!id) return; const ok = buy(id); tone(ok ? 880 : 200, ok ? 1320 : 150, 0.12, 0.15, 'triangle'); });
+$('shopgift').addEventListener('click', () => { if (gift()) tone(660, 990, 0.12, 0.15, 'triangle'); });
+drawShop();
 loadFigures().then(() => { refreshLooks(); drawLocker(); }).catch(() => {}); // until then (or without the files) fighters are built from boxes
 // until then (or without the files) fighters are built from boxes
 $('litem').addEventListener('click', (e) => { if (e.target.dataset.i === undefined) return; loadout.item = +e.target.dataset.i; localStorage.setItem('kf-item', loadout.item); applyRules(); });
@@ -1004,7 +1021,7 @@ buildMap(newSeed());
 for (const b of bots) { spawn(b); animate(b, 0); }
 refreshWeaponHud();
 if (DEBUG) {
-  window.game = { WEAPONS, setMode, hitBox, boxDamage, get worldOps() { return gs.worldOps; }, get gunner() { return gs.gunner; }, camera, get pads() { return gs.pads; }, refreshLooks, zonesOf, heightOf, story, startMission, cut, cutEnd, storyFinish, get info() { return renderer.info; }, set pitch(v) { gs.pitch = v; }, scene, player, onKill, fighters, profile, ammo, get charge() { return gs.charge; }, ops, loadout, mags, get tac() { return tac(); }, get slots() { return gs.slots; }, get cur() { return gs.cur; }, setRules, conq, startRound, switchTeam, chatSend, castVote, get lobby() { return gs.lobby; }, vehicles, useVehicle, get driving() { return gs.driving; }, groundH, get mapKind() { return gs.mapKind; }, setKind, get weather() { return gs.COL.weather; }, smokes, special, throwSpecial, glowDefs, get blindT() { return gs.blindT; }, get gameMode() { return gs.gameMode; }, teamScore, aoPass, renderer, THREE, loot, boxes, isFree: (x, z) => !blocked[cellOf(z) * gs.N + cellOf(x)], get info() { return renderer.info; }, get S() { return gs.S; }, get attempts() { return gs.mapAttempts; }, get botLevel() { return gs.botLevel; }, get spawns() { return gs.SPAWNS; }, get mapName() { return gs.mapName; }, get mapSeed() { return gs.mapSeed; }, get boxCount() { return boxes.length; }, player, bots, fighters, net, keys, input, sendTo, sendHost, projs, throwNade, selectWeapon, hurtFx, set pitch(v) { gs.pitch = v; }, hostRoom, joinRoom, startSolo, leaveSession, update, setState,
+  window.game = { WEAPONS, setMode, zone, toggleBuild, pickPiece, buildClick, shop: { perk, buy, gift, earn, coins }, get mats() { return gs.mats; }, get build() { return gs.build; }, hitBox, boxDamage, get worldOps() { return gs.worldOps; }, get gunner() { return gs.gunner; }, camera, get pads() { return gs.pads; }, refreshLooks, zonesOf, heightOf, story, startMission, cut, cutEnd, storyFinish, get info() { return renderer.info; }, set pitch(v) { gs.pitch = v; }, scene, player, onKill, fighters, profile, ammo, get charge() { return gs.charge; }, ops, loadout, mags, get tac() { return tac(); }, get slots() { return gs.slots; }, get cur() { return gs.cur; }, setRules, conq, startRound, switchTeam, chatSend, castVote, get lobby() { return gs.lobby; }, vehicles, useVehicle, get driving() { return gs.driving; }, groundH, get mapKind() { return gs.mapKind; }, setKind, get weather() { return gs.COL.weather; }, smokes, special, throwSpecial, glowDefs, get blindT() { return gs.blindT; }, get gameMode() { return gs.gameMode; }, teamScore, aoPass, renderer, THREE, loot, boxes, isFree: (x, z) => !blocked[cellOf(z) * gs.N + cellOf(x)], get info() { return renderer.info; }, get S() { return gs.S; }, get attempts() { return gs.mapAttempts; }, get botLevel() { return gs.botLevel; }, get spawns() { return gs.SPAWNS; }, get mapName() { return gs.mapName; }, get mapSeed() { return gs.mapSeed; }, get boxCount() { return boxes.length; }, player, bots, fighters, net, keys, input, sendTo, sendHost, projs, throwNade, selectWeapon, hurtFx, set pitch(v) { gs.pitch = v; }, hostRoom, joinRoom, startSolo, leaveSession, update, setState,
     get state() { return gs.state; }, get mode() { return gs.mode; }, get timeLeft() { return gs.timeLeft; }, set timeLeft(v) { gs.timeLeft = v; } };
   if (location.search.includes('debug=auto')) {
     startSolo();

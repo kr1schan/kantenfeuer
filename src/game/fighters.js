@@ -133,8 +133,8 @@ export function removeRemote(f) {
 }
 // ---- teams (team deathmatch): fighters wear their team colour; team mates' name tags show through walls
 export const TEAM_COL = [0xff6b57, 0x3fd4c2], TEAM_NAME = ['Koralle', 'Mint'];
-export const MODES = ['ffa', 'tdm', 'conq', 'ops'], MODE_NAME = { ffa: 'Jeder gegen jeden', tdm: 'Team-Deathmatch', conq: 'Eroberung', ops: 'Einsatz' };
-export const tdm = () => gs.gameMode !== 'ffa'; // any mode with two teams
+export const MODES = ['ffa', 'tdm', 'conq', 'ops', 'br'], MODE_NAME = { ffa: 'Jeder gegen jeden', tdm: 'Team-Deathmatch', conq: 'Eroberung', ops: 'Einsatz', br: 'Battle Royale' };
+export const tdm = () => gs.gameMode !== 'ffa' && gs.gameMode !== 'br'; // any mode with two teams
 // any mode with two teams
 export const mate = (a, b) => tdm() && a !== b && a.team === b.team;
 export function refreshLooks() {
