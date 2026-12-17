@@ -1,4 +1,4 @@
-# Kantenfeuer
+# Quantenfeuer
 
 A fast arena shooter for the browser: alone against bots, through a story campaign (solo or co-op), or with up to eight people in one room. Everything runs in the browser; for multiplayer a small server on Cloudflare Workers relays the traffic.
 
@@ -32,6 +32,9 @@ The game is an original project: maps, characters, monsters, weapons and all sou
   - **Taktik:** choose a loadout, bandage wounds, limited magazines.
 - **Weapons with a wink:** the arcade arsenal is made of toys with a bang – the Tackermat 3000 (a stapler on full auto), the Blubber (soap bubbles that burst with a thump), the Popcorn-Flinte (blows monsters off their feet), the Flummi-Werfer (rubber balls that bounce, then explode), the Zitteraal (hold to charge a lightning bolt), the Weitspucker (a very long pea shooter with a telescope – there is always a sniper rifle), the Rumms rocket launcher and a throwing knife; plus frag, smoke and flash grenades. Rocket jumps work, and explosions send bots flying. The Taktik rules keep a sober set of rifles and pistols.
 - **Destructible world:** you shoot single cuboids out of walls, crates and containers – a burst makes a loophole, a rocket a breach. That also works on big buildings: you can tunnel through them, they just never collapse as a whole. Pieces left hanging in the air fall, and what has lost most of itself collapses, taking roofs and walkways with it.
+- **Battle Royale:** one life, a closing zone on the outdoor map, pistol and knife to begin with – more weapons come out of loot boxes and from kills.
+- **Building:** V takes out the trowel: sandbags, walls, steps and (outdoors) trenches dug into the terrain.
+- **Pay2Win shop:** advantages for Quanten, a play currency earned by playing. No real money.
 - **Light and water:** wet floors and puddles mirror lanterns, tracers and explosions; light cones hang under lanterns; smoke fades softly into floor and walls; two lakes with waves and foam on the outdoor map; rockets and propellers blur with speed.
 - **Atmosphere:** wind in grass and trees, drifting cloud shadows, hot air shimmering over explosions and a hot barrel, glowing edges on fresh holes, and a colour mood of its own for every kind of map.
 - **Detail:** stained and streaked walls with plinths, soft dark seams where walls meet the floor, weeds and rubble along walls; outdoors leafy trees with roots and branches, grass, flowers, bushes, logs and mushrooms.

@@ -1,10 +1,10 @@
-# Prompt: rebuilding "Kantenfeuer"
+# Prompt: rebuilding "Quantenfeuer"
 
 Give the following text to a coding agent as its brief (for example Claude Code in an empty folder). It describes the game as it came about in this project.
 
 ---
 
-Build me, in this empty folder, a self-contained, fast arena shooter for the browser called **"Kantenfeuer"**. It is an original game: do not take names, maps, characters or graphics from existing games. The whole interface is in German.
+Build me, in this empty folder, a self-contained, fast arena shooter for the browser called **"Quantenfeuer"**. It is an original game: do not take names, maps, characters or graphics from existing games. The whole interface is in German.
 
 ## Technology
 
@@ -110,6 +110,18 @@ The weapons in hand are built from many boxes and cylinders (barrel, rail, sight
 - Soft particles: smoke and dust fade out where they meet the floor and (with the depth picture of the occlusion pass, at the two higher effect levels) where they meet walls.
 - Water: two shallow lakes on the outdoor map (mirror images of each other, waist-deep at most, you can wade and drive through): waves in the surface normal, two lines of foam along the shore, clear where shallow, mirroring the sky.
 - Speed: fast projectiles (rockets, shells, bombs, rubber balls, bubbles) drag a smear behind them, the propeller blurs into a disc, and the edges of the picture smear at speed on wheels and wings.
+
+## Battle Royale
+
+A fifth game mode, always on the outdoor map: everybody for themselves, one life, no respawn (the fallen watch). A zone – a glowing grid wall, a circle on the radar, a line under the clock with the number of survivors – waits 25 seconds and then closes within about three and a half minutes from the whole map to a circle of 9 metres around a random spot; outside it hurts, more the later it gets. Everybody starts with pistol and knife only; every loot box and every kill hands out one more weapon of the arcade arsenal. The last one standing wins (500 points); bots head back into the zone.
+
+## Building
+
+V (rebindable) switches to the trowel: a ghost shows where the piece would go (green: fine, red: not here), the mouse wheel or 1–4 choose the piece, a click builds, right click or V puts the trowel away. Pieces: sandbags (2.4 × 1.0 × 0.7 m), wall (2.4 × 2.6 × 0.4 m), step (1.6 × 0.6 × 1.6 m) and – outdoors only – a trench (6 m long, 1.5 m deep, sloping sides, dug into the terrain itself). The long side lies across the view; pieces stand on the ground or on top of other things and may not wall anybody in. Material: 12 pieces, one grows back every five seconds. Built pieces are ordinary destructible boxes. Building is a world operation like a hole: the builder asks, the authority checks (distance, rate, free space) and announces it, late joiners replay it.
+
+## Shop ("Pay2Win")
+
+A menu page that sells advantages for "Quanten", a play currency: 10 per kill, 200 for winning a Battle Royale, 150 as a daily gift, 100 to begin with. No real money anywhere. For sale are only things the referee on the server does not police (nothing changes damage, health or speed): half as much again in every magazine, reloading in 60 % of the time, all enemies permanently on the radar, four grenades that come back faster, double building material, a real weapon at the start of a Battle Royale – and two things that do nothing: golden weapons and the VIP status. Purchases and balance live in the browser (localStorage).
 
 ## Vehicles (outdoor map only; per base two tanks, one plane, two jeeps, two motorbikes; E to get in and out)
 
